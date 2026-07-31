@@ -1,12 +1,12 @@
 import React from 'react';
-import { getAllDashboards } from '../lib/storage'; // 🚀 Bezpečný serverový Node.js disk import
-import SummaryGridClient from '../components/SummaryGridClient'; // 🚀 Import nového klientského wrapperu
-import './page.css';
+import { getAllDashboards } from '../lib/storage';
+import SummaryGridClient, { PinnedWidget } from '../components/SummaryGridClient';
+import '../components/DashboardWorkspace.css';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-function getPinnedWidgets(dashboards: any[]): any[] {
+function getPinnedWidgets(dashboards: any[]): PinnedWidget[] {
   return dashboards.flatMap((d) =>
     (d.widgets || [])
       .filter((w: any) => w.isPinnedToSummary === true || w.data?.isPinnedToSummary === true)
@@ -19,14 +19,16 @@ export default async function HomePage() {
   const pinnedWidgets = getPinnedWidgets(dashboards);
 
   return (
-    <div className="summary-container">
-      <header className="summary-header">
-        <h1 className="summary-title">Hlavní přehled</h1>
-        <p className="summary-subtitle">Připnuté klíčové metriky ze všech tvých míst</p>
+    <div className="workspace-page-container">
+      <header className="dashboard-header">
+        <section className="title-container">
+          <h1 className="dashboard-title">Hlavní přehled</h1>
+        </section>
       </header>
 
-      {/* 🚀 Odesíláme čistá JSON data přes hranici server/klient. Žádné funkce, vše projde bezpečně. */}
-      <SummaryGridClient pinnedWidgets={pinnedWidgets} />
+      <main style={{ width: '100%' }}>
+        <SummaryGridClient pinnedWidgets={pinnedWidgets} />
+      </main>
     </div>
   );
 }

@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Dashboard } from '../types/dashboard';
+import AddPlaceModal from './modals/AddPlaceModal';
+import RenamePlaceModal from './modals/RenamePlaceModal';
+import DeletePlaceModal from './modals/DeletePlaceModal'; // 🚀 IMPORT MODÁLU PRO SMAZÁNÍ
 import './Sidebar.css';
 
 // =========================================================================
@@ -99,7 +102,6 @@ const PRESET_COLORS = [
   { name: 'Amethyst', hex: '#a855f7' }
 ];
 
-// 🚀 PRESETY IKON PRO TVŮJ TECHNICKÝ VELÍN
 const PRESET_ICONS = ['📊', '🏠', '🚀', '💻', '🔒', '⚙️', '📈', '🎯', '🛠️'];
 
 // =========================================================================
@@ -124,7 +126,6 @@ function SidebarNav({
         {!isCollapsed && <span className="link-text">Hlavní přehled</span>}
       </Link>
 
-      {/* 🚀 ODDĚLENÍ: Dělící skleněná čára oddělující hlavní panel od projektových míst */}
       <div className="sidebar-divider" />
 
       {!isCollapsed && <div className="section-header">Moje Místa</div>}
@@ -135,7 +136,6 @@ function SidebarNav({
           return (
             <div key={dash.id} className="sidebar-item-wrapper" style={{ position: 'relative' }}>
               <Link href={`/dashboard/${dash.id}`} className={`sidebar-link ${isActive ? 'active' : ''}`} onClick={() => { onToggleMenu(null); onToggleColorPicker(null); onToggleIconPicker(null); onCloseMobile(); }}>
-                {/* 🚀 DYNAMICKÁ IKONA: Renderuje konkrétní emoji přiřazené tomuto ID */}
                 <span>{dash.themeIcon || '📊'}</span>
                 {!isCollapsed && <span className="link-text">{dash.title}</span>}
               </Link>
@@ -155,7 +155,6 @@ function SidebarNav({
                   <li><button onClick={() => onRenameClick(dash.id, dash.title)} className="sidebar-context-btn">✏️ Přejmenovat</button></li>
                   <li><button onClick={() => onDuplicateClick(dash.id, dash.title)} className="sidebar-context-btn">📋 Duplikovat</button></li>
                   
-                  {/* Barevný strip */}
                   <li>
                     <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleColorPicker(colorPickerOpenId === dash.id ? null : dash.id); onToggleIconPicker(null); }} className="sidebar-context-btn">
                       🎨 Změnit barvu
@@ -175,7 +174,6 @@ function SidebarNav({
                     )}
                   </li>
 
-                  {/* 🚀 NOVINKA: Ikonový strip schovaný pod možnostmi */}
                   <li>
                     <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleIconPicker(iconPickerOpenId === dash.id ? null : dash.id); onToggleColorPicker(null); }} className="sidebar-context-btn">
                       🎭 Změnit ikonu...
@@ -214,6 +212,7 @@ function SidebarNav({
 }
 
 // =========================================================================
+// 🎯 4. HLAVNÍ KOMPONENTA SIDEBARU
 // =========================================================================
 export default function Sidebar() {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -222,17 +221,23 @@ export default function Sidebar() {
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [colorPickerOpenId, setColorPickerOpenId] = useState<string | null>(null);
-  const [iconPickerOpenId, setIconPickerOpenId] = useState<string | null>(null); // 🚀 Řízení viditelnosti ikon
+  const [iconPickerOpenId, setIconPickerOpenId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   
+  // Stavy pro modální okna
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{ id: string; title: string } | null>(null);
+  
+  // 🚀 NOVÝ STAV PRO MAZÁNÍ: Drží ID a název mazaného místa
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+
   const router = useRouter();
   const pathname = usePathname();
 
   const loadDashboards = async () => {
     try {
       const data = await apiFetchDashboards();
-      // Párujeme data z RAM paměti jak s lokální barvou, tak s lokální ikonou
       const localizedData = data.map(d => ({
         ...d,
         themeColor: localStorage.getItem(`theme-color-${d.id}`) || '#34d399',
@@ -246,26 +251,70 @@ export default function Sidebar() {
 
   useEffect(() => { loadDashboards(); }, [pathname]);
 
-  const handleAddDashboard = async () => {
-    setActiveMenuId(null); setColorPickerOpenId(null); setIconPickerOpenId(null); setIsMobileOpen(false);
-    const title = prompt('Zadej název pro nové místo:');
-    if (!title || !title.trim()) return;
-    try {
-      const created = await apiCreateDashboard(title.trim());
-      await loadDashboards();
-      router.push(`/dashboard/${created.id}`);
-    } catch (error) { alert('Nepodařilo se vytvořit místo.'); }
+  const handleAddDashboard = () => {
+    setActiveMenuId(null); 
+    setColorPickerOpenId(null); 
+    setIconPickerOpenId(null); 
+    setIsMobileOpen(false);
+    setIsAddModalOpen(true);
   };
 
-  const handleRenameDashboard = async (id: string, currentTitle: string) => {
-    setActiveMenuId(null); setColorPickerOpenId(null); setIconPickerOpenId(null);
-    const nextTitle = prompt('Zadej nový název:', currentTitle);
-    if (!nextTitle || !nextTitle.trim() || nextTitle.trim() === currentTitle) return;
+  const handleConfirmAddPlace = async (title: string, icon: string, color: string) => {
     try {
-      await apiUpdateDashboard(id, { title: nextTitle.trim() });
+      const created = await apiCreateDashboard(title);
+      localStorage.setItem(`theme-color-${created.id}`, color);
+      localStorage.setItem(`theme-icon-${created.id}`, icon);
+      
+      await loadDashboards();
+      router.push(`/dashboard/${created.id}`);
+    } catch (error) { 
+      alert('Nepodařilo se vytvořit místo.'); 
+    }
+  };
+
+  const handleRenameDashboard = (id: string, currentTitle: string) => {
+    setActiveMenuId(null); 
+    setColorPickerOpenId(null); 
+    setIconPickerOpenId(null);
+    setRenameTarget({ id, title: currentTitle });
+  };
+
+  const handleConfirmRename = async (newTitle: string) => {
+    if (!renameTarget) return;
+    try {
+      await apiUpdateDashboard(renameTarget.id, { title: newTitle });
       await loadDashboards();
       router.refresh();
-    } catch (error) { alert('Přejmenování místa selhalo.'); }
+    } catch (error) { 
+      alert('Přejmenování místa selhalo.'); 
+    } finally {
+      setRenameTarget(null);
+    }
+  };
+
+  // 🚀 OTEVŘENÍ MODÁLU PRO SMAZÁNÍ (místo window.confirm)
+  const handleDeleteDashboard = (id: string, title: string) => {
+    setActiveMenuId(null); 
+    setColorPickerOpenId(null); 
+    setIconPickerOpenId(null);
+    setDeleteTarget({ id, title });
+  };
+
+  // 🚀 POTVRZENÍ SMAZÁNÍ Z MODÁLU
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    try {
+      await apiDeleteDashboard(id);
+      localStorage.removeItem(`theme-color-${id}`);
+      localStorage.removeItem(`theme-icon-${id}`);
+      await loadDashboards();
+      if (pathname === `/dashboard/${id}`) router.push('/');
+    } catch (error) { 
+      alert('Smazání selhalo.'); 
+    } finally {
+      setDeleteTarget(null);
+    }
   };
 
   const handleSelectColor = (id: string, hexColor: string) => {
@@ -278,12 +327,10 @@ export default function Sidebar() {
     setActiveMenuId(null); setColorPickerOpenId(null); setIconPickerOpenId(null);
   };
 
-  // 🚀 UKLÁDÁNÍ IKONY: Zapíše emoji do PC a okamžitě zaktualizuje reaktivní pole v RAM
   const handleSelectIcon = (id: string, icon: string) => {
     localStorage.setItem(`theme-icon-${id}`, icon);
     setDashboards(prev => prev.map(d => d.id === id ? { ...d, themeIcon: icon } : d));
     
-    // 🚀 LIVE FAVICON SYNC
     if (pathname === `/dashboard/${id}`) {
       window.dispatchEvent(new CustomEvent('theme-icon-changed', { detail: icon }));
     }
@@ -299,7 +346,6 @@ export default function Sidebar() {
       const newDashboard = await apiCreateDashboard(`${title} (Kopie)`);
       await apiUpdateDashboard(newDashboard.id, { widgets: clonedWidgets });
       
-      // Duplikujeme barvu i ikonu do nové paměťové buňky
       localStorage.setItem(`theme-color-${newDashboard.id}`, localStorage.getItem(`theme-color-${id}`) || '#34d399');
       localStorage.setItem(`theme-icon-${newDashboard.id}`, localStorage.getItem(`theme-icon-${id}`) || '📊');
 
@@ -331,20 +377,9 @@ export default function Sidebar() {
         ...fullData,
         widgets: processedWidgets,
         themeColor: localStorage.getItem(`theme-color-${id}`) || '#34d399',
-        themeIcon: localStorage.getItem(`theme-icon-${id}`) || '📊' // Balíme do JSON řetězce
+        themeIcon: localStorage.getItem(`theme-icon-${id}`) || '📊'
       }, `${title.toLowerCase().replace(/\s+/g, '-')}-backup.json`);
     } catch (error) { alert('Export selhal.'); } finally { setExporting(false); }
-  };
-
-  const handleDeleteDashboard = async (id: string, title: string) => {
-    if (!window.confirm(`Smazat místo "${title}"?`)) return;
-    try {
-      await apiDeleteDashboard(id);
-      localStorage.removeItem(`theme-color-${id}`);
-      localStorage.removeItem(`theme-icon-${id}`);
-      await loadDashboards();
-      if (pathname === `/dashboard/${id}`) router.push('/');
-    } catch (error) { alert('Smazání selhalo.'); }
   };
 
   const handleImportClick = () => {
@@ -387,7 +422,7 @@ export default function Sidebar() {
 
           await apiUpdateDashboard(newDashboardId, { widgets: restoredWidgets });
           localStorage.setItem(`theme-color-${newDashboardId}`, parsed.themeColor || '#34d399');
-          localStorage.setItem(`theme-icon-${newDashboardId}`, parsed.themeIcon || '📊'); // Rozbalení emoji z textu
+          localStorage.setItem(`theme-icon-${newDashboardId}`, parsed.themeIcon || '📊');
 
           await loadDashboards();
           setImporting(false);
@@ -442,6 +477,29 @@ export default function Sidebar() {
           </button>
         </footer>
       </aside>
+
+      {/* Modál pro přidání nového místa */}
+      <AddPlaceModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onConfirm={handleConfirmAddPlace}
+      />
+
+      {/* Modál pro přejmenování místa */}
+      <RenamePlaceModal
+        isOpen={!!renameTarget}
+        onClose={() => setRenameTarget(null)}
+        currentTitle={renameTarget?.title || ''}
+        onConfirm={handleConfirmRename}
+      />
+
+      {/* 🚀 MODÁL PRO SMAZÁNÍ MÍSTA */}
+      <DeletePlaceModal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title={deleteTarget?.title || ''}
+        onConfirm={handleConfirmDelete}
+      />
     </>
   );
 }
