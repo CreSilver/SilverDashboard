@@ -1,7 +1,9 @@
 import React from 'react';
 import Sidebar from '../components/Sidebar';
-import { FaviconInitializer } from '../components/others/favicon'; // 🚀 Importujeme klientský spouštěč
+import { FaviconInitializer } from '../components/others/favicon'; 
 import './layout.css'; 
+
+export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Dashboard',

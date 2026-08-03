@@ -1,98 +1,88 @@
+// src/app/api/dashboards/[id]/route.ts
 import { NextResponse } from 'next/server';
 import { getDashboard, saveDashboard, deleteDashboard } from '../../../../lib/storage';
 
 export const dynamic = 'force-dynamic';
 
-interface RouteParams {
-  params: Promise<{ id: string }>;
+interface RouteContext {
+  params: { id: string } | Promise<{ id: string }>;
 }
 
-/**
- * GET /api/dashboards/[id]
- * Načte surová data jednoho konkrétního dashboardu podle ID z disku.
- */
-export async function GET(_request: Request, { params }: RouteParams) {
+export async function GET(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
+    const resolvedParams = context.params ? await context.params : null;
+    const rawId = resolvedParams?.id;
+
+    if (!rawId || typeof rawId !== 'string' || rawId === 'undefined') {
+      return NextResponse.json({ error: 'Neplatné ID.' }, { status: 400 });
+    }
+
+    const id = decodeURIComponent(rawId);
     const dashboard = await getDashboard(id);
 
     if (!dashboard) {
-      return NextResponse.json(
-        { error: 'Dashboard nebyl nalezen.' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Dashboard nebyl nalezen.' }, { status: 404 });
     }
 
     return NextResponse.json(dashboard, { status: 200 });
-  } catch (error) {
-    console.error('Chyba při načítání dashboardu:', error);
-    return NextResponse.json(
-      { error: 'Nepodařilo se načíst dashboard.' },
-      { status: 500 }
-    );
+  } catch (error: any) {
+    console.error('[ROUTE ERROR GET /api/dashboards/[id]]:', error);
+    return NextResponse.json({ error: 'Chyba serveru při načítání detailu.' }, { status: 500 });
   }
 }
 
-/**
- * PUT /api/dashboards/[id]
- * Aktualizuje JSON soubor dashboardu na disku (změna pořadí, widgetů atd.).
- */
-export async function PUT(request: Request, { params }: RouteParams) {
+export async function PUT(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
-    const body = await request.json();
+    const resolvedParams = context.params ? await context.params : null;
+    const rawId = resolvedParams?.id;
 
-    const existingDashboard = await getDashboard(id);
-    if (!existingDashboard) {
-      return NextResponse.json(
-        { error: 'Dashboard nebyl nalezen a nelze ho aktualizovat.' },
-        { status: 404 }
-      );
+    if (!rawId || typeof rawId !== 'string' || rawId === 'undefined') {
+      return NextResponse.json({ error: 'Neplatné ID.' }, { status: 400 });
     }
 
-    const updatedDashboard = {
-      ...existingDashboard,
-      title: body.title ?? existingDashboard.title,
-      widgets: body.widgets ?? existingDashboard.widgets,
+    const id = decodeURIComponent(rawId);
+    const body = await request.json();
+    const existing = await getDashboard(id);
+
+    if (!existing) {
+      return NextResponse.json({ error: 'Dashboard neexistuje.' }, { status: 404 });
+    }
+
+    const updated = {
+      ...existing,
+      title: body.title ?? existing.title,
+      widgets: body.widgets ?? existing.widgets,
+      themeColor: body.themeColor ?? existing.themeColor,
+      themeIcon: body.themeIcon ?? existing.themeIcon,
     };
 
-    await saveDashboard(updatedDashboard);
-
-    return NextResponse.json(updatedDashboard, { status: 200 });
-  } catch (error) {
-    console.error('Chyba při aktualizaci dashboardu:', error);
-    return NextResponse.json(
-      { error: 'Nepodařilo se uložit změny.' },
-      { status: 500 }
-    );
+    await saveDashboard(updated);
+    return NextResponse.json(updated, { status: 200 });
+  } catch (error: any) {
+    console.error('[ROUTE ERROR PUT /api/dashboards/[id]]:', error);
+    return NextResponse.json({ error: 'Chyba při aktualizaci na disk.' }, { status: 500 });
   }
 }
 
-/**
- * DELETE /api/dashboards/[id]
- * Fyzicky smaže JSON soubor dashboardu z disku.
- */
-export async function DELETE(_request: Request, { params }: RouteParams) {
+export async function DELETE(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
+    const resolvedParams = context.params ? await context.params : null;
+    const rawId = resolvedParams?.id;
+
+    if (!rawId || typeof rawId !== 'string' || rawId === 'undefined') {
+      return NextResponse.json({ error: 'Neplatné ID.' }, { status: 400 });
+    }
+
+    const id = decodeURIComponent(rawId);
     const deleted = await deleteDashboard(id);
 
     if (!deleted) {
-      return NextResponse.json(
-        { error: 'Dashboard nebyl nalezen a nebylo možné ho smazat.' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Dashboard se nepodařilo smazat.' }, { status: 404 });
     }
 
-    return NextResponse.json(
-      { message: 'Dashboard byl úspěšně odstraněn.' },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error('Chyba při mazání dashboardu:', error);
-    return NextResponse.json(
-      { error: 'Nepodařilo se smazat dashboard.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ message: 'Smazáno.' }, { status: 200 });
+  } catch (error: any) {
+    console.error('[ROUTE ERROR DELETE /api/dashboards/[id]]:', error);
+    return NextResponse.json({ error: 'Chyba při mazání.' }, { status: 500 });
   }
 }

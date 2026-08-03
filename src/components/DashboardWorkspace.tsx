@@ -14,11 +14,19 @@ import LinksWidget from './widgets/LinkWidget';
 import CounterWidget from './widgets/CounterWidget';
 import CountUpWidget from './widgets/CountUpWidget';
 import EmbedWidget from './widgets/EmbedWidget';
-import ListWidget from './widgets/ListWidget'; // 🚀 IMPORT WIDGETU
+import ListWidget from './widgets/ListWidget';
+import AddWidgetModal from './modals/AddWidgetModal'; // 🚀 IMPORT NOVÉHO MODÁLU
 import './DashboardWorkspace.css';
 
 interface WorkspaceProps {
   initialData: Dashboard;
+}
+
+function safeGenerateId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'w-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 9);
 }
 
 async function apiUpdateDashboard(id: string, payload: any): Promise<Dashboard> {
@@ -32,7 +40,7 @@ async function apiUpdateDashboard(id: string, payload: any): Promise<Dashboard> 
 }
 
 function createWidgetDefaultData(type: WidgetType, title: string): DashboardWidget {
-  const id = crypto.randomUUID();
+  const id = safeGenerateId();
   switch (type) {
     case 'embed':
       return { id, type: 'embed', title, gridSize: '2x2', isPinnedToSummary: false, data: { url: '' } };
@@ -54,8 +62,6 @@ function createWidgetDefaultData(type: WidgetType, title: string): DashboardWidg
       return { id, type: 'counter', title, gridSize: '1x1', isPinnedToSummary: false, data: { currentValue: 0, step: 1, resetValue: 0 } };
     case 'countup':
       return { id, type: 'countup', title, gridSize: '2x1', isPinnedToSummary: false, data: { startDate: '' } };
-    
-    // 🚀 NOVINKA: Výchozí konfigurační data pro nový Seznam / ToDo
     case 'list':
       return { 
         id, 
@@ -78,7 +84,6 @@ function getWidgetGridClass(widget: DashboardWidget): string {
   return `w-span-${w} h-span-${h}`;
 }
 
-// 🚀 REGISTR WIDGETŮ REGISTRUJE I 'list'
 const WIDGET_COMPONENTS: Record<string, React.ComponentType<any>> = {
   stat: StatWidget,
   progress: ProgressWidget,
@@ -99,17 +104,22 @@ function useDashboardState(initialData: Dashboard) {
   const [loading, setLoading] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [titleInput, setTitleInput] = useState(dashboard.title);
+  const [titleInput, setTitleInput] = useState(dashboard?.title || '');
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-
   const [isEditMode, setIsEditMode] = useState(false);
 
+  // 🚀 NOVÝ STAV: Drží vybraný typ widgetu pro modální okno
+  const [selectedWidgetType, setSelectedWidgetType] = useState<WidgetType | null>(null);
+
   useEffect(() => {
-    setDashboard(initialData);
-    setTitleInput(initialData.title);
+    if (initialData) {
+      setDashboard(initialData);
+      setTitleInput(initialData.title || '');
+    }
   }, [initialData]);
 
   const handleSaveData = async (payload: { title?: string; widgets?: DashboardWidget[] }) => {
+    if (!dashboard?.id) return;
     setLoading(true);
     try {
       const data = await apiUpdateDashboard(dashboard.id, payload);
@@ -122,10 +132,13 @@ function useDashboardState(initialData: Dashboard) {
     }
   };
 
+  const getWidgetsList = () => Array.isArray(dashboard?.widgets) ? dashboard.widgets : [];
+
   const handleMoveWidget = (index: number, direction: 'left' | 'right') => {
+    const currentWidgets = getWidgetsList();
     const newIndex = direction === 'left' ? index - 1 : index + 1;
-    if (newIndex < 0 || newIndex >= dashboard.widgets.length) return;
-    const updatedWidgets = [...dashboard.widgets];
+    if (newIndex < 0 || newIndex >= currentWidgets.length) return;
+    const updatedWidgets = [...currentWidgets];
     const temp = updatedWidgets[index];
     updatedWidgets[index] = updatedWidgets[newIndex];
     updatedWidgets[newIndex] = temp;
@@ -134,22 +147,24 @@ function useDashboardState(initialData: Dashboard) {
 
   const handleDeleteWidget = (widgetId: string, widgetTitle: string) => {
     if (!window.confirm(`Opravdu smazat prvek "${widgetTitle}"?`)) return;
-    handleSaveData({ widgets: dashboard.widgets.filter((w) => w.id !== widgetId) });
+    const currentWidgets = getWidgetsList();
+    handleSaveData({ widgets: currentWidgets.filter((w) => w.id !== widgetId) });
     setActiveMenuId(null);
   };
 
   const handleCloneWidget = (widgetId: string) => {
-    const widgetToClone = dashboard.widgets.find((w) => w.id === widgetId);
+    const currentWidgets = getWidgetsList();
+    const widgetToClone = currentWidgets.find((w) => w.id === widgetId);
     if (!widgetToClone) return;
     const clonedWidget: DashboardWidget = {
       ...widgetToClone,
-      id: crypto.randomUUID(),
+      id: safeGenerateId(),
       title: widgetToClone.title ? `${widgetToClone.title} (Kopie)` : "Kopie prvku",
       data: widgetToClone.data ? JSON.parse(JSON.stringify(widgetToClone.data)) : undefined,
       gridSize: widgetToClone.gridSize,
       isPinnedToSummary: widgetToClone.isPinnedToSummary
     };
-    handleSaveData({ widgets: [...dashboard.widgets, clonedWidget] });
+    handleSaveData({ widgets: [...currentWidgets, clonedWidget] });
     setActiveMenuId(null);
   };
 
@@ -160,8 +175,9 @@ function useDashboardState(initialData: Dashboard) {
     nextGridSize?: WidgetGridSize, 
     nextIsPinned?: boolean
   ) => {
+    const currentWidgets = getWidgetsList();
     handleSaveData({
-      widgets: dashboard.widgets.map((w) =>
+      widgets: currentWidgets.map((w) =>
         w.id === widgetId 
           ? ({ 
               ...w, 
@@ -177,25 +193,33 @@ function useDashboardState(initialData: Dashboard) {
 
   const handleRenameSave = () => {
     setIsEditingTitle(false);
-    if (!titleInput.trim() || titleInput === dashboard.title) {
-      setTitleInput(dashboard.title);
+    if (!titleInput.trim() || titleInput === dashboard?.title) {
+      setTitleInput(dashboard?.title || '');
       return;
     }
     handleSaveData({ title: titleInput });
   };
 
+  // 🚀 OTEVŘENÍ MODÁLNÍHO OKNA (místo nefunkčního window.prompt)
   const handleAddWidget = (type: WidgetType) => {
-    const title = prompt(`Zadej název pro nový prvek (${type}):`);
-    if (!title) return;
     setIsDropdownOpen(false);
-    const newWidget = createWidgetDefaultData(type, title);
-    handleSaveData({ widgets: [...dashboard.widgets, newWidget] });
+    setSelectedWidgetType(type);
+  };
+
+  // 🚀 POTVRZENÍ Z MODÁLNÍHO OKNA
+  const handleConfirmAddWidget = (title: string) => {
+    if (!selectedWidgetType) return;
+    const newWidget = createWidgetDefaultData(selectedWidgetType, title);
+    const currentWidgets = getWidgetsList();
+    handleSaveData({ widgets: [...currentWidgets, newWidget] });
+    setSelectedWidgetType(null);
   };
 
   return {
     dashboard, loading, isDropdownOpen, isEditingTitle, titleInput, activeMenuId, isEditMode,
+    selectedWidgetType, setSelectedWidgetType,
     setTitleInput, setIsDropdownOpen, setIsEditingTitle, setActiveMenuId, setIsEditMode,
-    handleMoveWidget, handleDeleteWidget, handleCloneWidget, handleWidgetUpdate, handleRenameSave, handleAddWidget
+    handleMoveWidget, handleDeleteWidget, handleCloneWidget, handleWidgetUpdate, handleRenameSave, handleAddWidget, handleConfirmAddWidget
   };
 }
 
@@ -242,7 +266,6 @@ function WorkspaceHeader({
               {(Object.keys(WIDGET_COMPONENTS) as WidgetType[]).map((type) => (
                 <li key={type}>
                   <button onClick={() => onAddWidget(type)} className="dropdown-item-btn">
-                    {/* 🚀 DOPLNĚNO 'list' VYKRANÍ PRO MENU */}
                     {type === 'stat' ? '📊 Graf' : 
                      type === 'progress' ? '🎯 Progress bar' : 
                      type === 'table' ? '📅 Tabulka' : 
@@ -318,14 +341,21 @@ export default function DashboardWorkspace({ initialData }: WorkspaceProps) {
   const [themeColor, setThemeColor] = useState('#34d399');
 
   useEffect(() => {
-    const savedColor = localStorage.getItem(`theme-color-${initialData.id}`) || '#34d399';
-    setThemeColor(savedColor);
+    if (!initialData) return;
+
+    const activeColor = initialData.themeColor || localStorage.getItem(`theme-color-${initialData.id}`) || '#34d399';
+    setThemeColor(activeColor);
+    document.documentElement.style.setProperty('--current-theme-color', activeColor);
 
     const defaultIcon = (initialData.title === 'Hlavní přehled' || initialData.title === 'Dashboard') ? '🏠' : '📊';
-    const savedIcon = localStorage.getItem(`theme-icon-${initialData.id}`) || defaultIcon;
-    updateFavicon(savedIcon);
+    const activeIcon = initialData.themeIcon || localStorage.getItem(`theme-icon-${initialData.id}`) || defaultIcon;
+    updateFavicon(activeIcon);
 
-    const handleColorEvent = (e: Event) => setThemeColor((e as CustomEvent).detail);
+    const handleColorEvent = (e: Event) => {
+      const newColor = (e as CustomEvent).detail;
+      setThemeColor(newColor);
+      document.documentElement.style.setProperty('--current-theme-color', newColor);
+    };
     const handleIconEvent = (e: Event) => updateFavicon((e as CustomEvent).detail);
 
     window.addEventListener('theme-color-changed', handleColorEvent);
@@ -335,16 +365,18 @@ export default function DashboardWorkspace({ initialData }: WorkspaceProps) {
       window.removeEventListener('theme-color-changed', handleColorEvent);
       window.removeEventListener('theme-icon-changed', handleIconEvent);
     };
-  }, [initialData.id]);
+  }, [initialData?.id, initialData?.themeColor, initialData?.themeIcon, initialData?.title]);
 
   useEffect(() => {
-    const currentTitle = state.dashboard.title;
+    const currentTitle = state.dashboard?.title;
     if (!currentTitle || currentTitle === 'Hlavní přehled' || currentTitle === 'Dashboard') {
       document.title = 'Dashboard';
     } else {
       document.title = `${currentTitle} | Dashboard`;
     }
-  }, [state.dashboard.title]);
+  }, [state.dashboard?.title]);
+
+  const widgetsList = Array.isArray(state.dashboard?.widgets) ? state.dashboard.widgets : [];
 
   return (
     <div 
@@ -358,7 +390,7 @@ export default function DashboardWorkspace({ initialData }: WorkspaceProps) {
       }}
     >
       <WorkspaceHeader
-        title={state.dashboard.title} 
+        title={state.dashboard?.title || ''} 
         isEditingTitle={state.isEditingTitle} 
         titleInput={state.titleInput} 
         loading={state.loading} 
@@ -373,17 +405,17 @@ export default function DashboardWorkspace({ initialData }: WorkspaceProps) {
       />
 
       <section className="widgets-grid" onClick={() => state.setActiveMenuId(null)}>
-        {state.dashboard.widgets.length === 0 ? (
+        {widgetsList.length === 0 ? (
           <article className="empty-state">
             <p>Tento dashboard je zatím prázdný. Přidej svůj první prvek pomocí tlačítek nahoře.</p>
           </article>
         ) : (
-          state.dashboard.widgets.map((widget, index) => (
+          widgetsList.map((widget, index) => (
             <WidgetCard
               key={widget.id} 
               widget={widget} 
               index={index} 
-              totalWidgets={state.dashboard.widgets.length} 
+              totalWidgets={widgetsList.length} 
               loading={state.loading} 
               activeMenuId={state.activeMenuId}
               isEditMode={state.isEditMode}
@@ -396,6 +428,14 @@ export default function DashboardWorkspace({ initialData }: WorkspaceProps) {
           ))
         )}
       </section>
+
+      {/* 🚀 MODÁLNÍ OKNO PRO VYTVOŘENÍ NOVÉHO PRVKU */}
+      <AddWidgetModal
+        isOpen={!!state.selectedWidgetType}
+        widgetType={state.selectedWidgetType}
+        onClose={() => state.setSelectedWidgetType(null)}
+        onConfirm={state.handleConfirmAddWidget}
+      />
     </div>
   );
 }

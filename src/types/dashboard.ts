@@ -179,4 +179,6 @@ export interface Dashboard {
   widgets: DashboardWidget[]; 
   themeColor?: string;
   themeIcon?: string;
+  icon?: string;
+  emoji?: string;
 }
