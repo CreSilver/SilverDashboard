@@ -1,0 +1,142 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1120" d:DesignHeight="720"
+        Width="1120" Height="720"
+        MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        CanResize="True"
+        x:Class="SilverDashboard.MainWindow"
+        Title="SilverDashboard"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+
+    <!-- 1px outer border line with rounded corners (14px outer - 6px frame = 8px inner radius) -->
+    <Border x:Name="OuterFrameBorder"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource BorderOuterWindowBrush}"
+            Background="{DynamicResource BgCanvasBrush}"
+            CornerRadius="14"
+            ClipToBounds="True">
+        <Grid x:Name="WindowResizeRoot">
+            <!-- Main Window Content: Seamless CSD Header + 6px frame around shell -->
+            <Grid RowDefinitions="Auto,*">
+                <!-- CSD Header (Mode A per Design/src/window.md) -->
+                <Grid x:Name="WindowHeaderGrid"
+                      Grid.Row="0"
+                      Height="28"
+                      Margin="6,2,6,0"
+                      ColumnDefinitions="Auto,*,Auto"
+                      Background="Transparent">
+                    <!-- Left: App icon (no background, no border) -->
+                    <Image x:Name="HeaderIcon"
+                           Grid.Column="0"
+                           Width="16"
+                           Height="16"
+                           VerticalAlignment="Center"
+                           Margin="2,0,0,0"
+                           IsHitTestVisible="False" />
+
+                    <!-- Center: App name -->
+                    <TextBlock x:Name="HeaderTitle"
+                               Grid.Column="1"
+                               Text="SilverDashboard"
+                               FontSize="12"
+                               FontWeight="Medium"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               IsHitTestVisible="False" />
+
+                    <!-- Right: Circular window controls (16px, spacing 8px: Minimize, Maximize, Close) -->
+                    <StackPanel Grid.Column="2"
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                VerticalAlignment="Center"
+                                Margin="0,0,2,0">
+                        <Border x:Name="MinBtn"
+                                Width="16" Height="16"
+                                CornerRadius="8"
+                                Cursor="Hand"
+                                Background="{DynamicResource StatusGreenBrush}">
+                            <TextBlock x:Name="MinSymbol"
+                                       Text="−"
+                                       FontSize="11"
+                                       FontWeight="Bold"
+                                       Foreground="#0F0F0F"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="0,-1,0,0"
+                                       IsVisible="False" />
+                        </Border>
+                        <Border x:Name="MaxBtn"
+                                Width="16" Height="16"
+                                CornerRadius="8"
+                                Cursor="Hand"
+                                Background="{DynamicResource StatusOrangeBrush}">
+                            <TextBlock x:Name="MaxSymbol"
+                                       Text="□"
+                                       FontSize="9"
+                                       FontWeight="Bold"
+                                       Foreground="#0F0F0F"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Margin="0,-1,0,0"
+                                       IsVisible="False" />
+                        </Border>
+                        <Border x:Name="CloseBtn"
+                                Width="16" Height="16"
+                                CornerRadius="8"
+                                Cursor="Hand"
+                                Background="{DynamicResource StatusRedBrush}">
+                            <Image x:Name="CloseSymbol"
+                                   Width="9"
+                                   Height="9"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   IsVisible="False" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 6px frame around Sidebar + 4px divider + Workspace -->
+                <Grid x:Name="RootOverlayGrid"
+                      Grid.Row="1"
+                      Margin="6,2,6,6">
+                    <!-- Base App Shell (Sidebar + 4px divider + Workspace) -->
+                    <Grid x:Name="ShellGrid" ColumnDefinitions="Auto,4,*">
+                        <ContentControl x:Name="SidebarHost" Grid.Column="0" />
+                        <Border Grid.Column="1" Background="{DynamicResource BgCanvasBrush}" />
+                        <ContentControl x:Name="WorkspaceHost" Grid.Column="2" />
+                    </Grid>
+
+                    <!-- FullScreenModal overlay (replaces Sidebar + Workspace, NO blur) -->
+                    <Grid x:Name="FullScreenModalLayer" IsVisible="False" />
+
+                    <!-- SmallModal overlay (centered over blurred backdrop) -->
+                    <Grid x:Name="SmallModalBackdrop"
+                          IsVisible="False"
+                          Background="#660F0F0F" />
+                    <Grid x:Name="SmallModalLayer" IsVisible="False" />
+
+                    <!-- Alerts toast layer (top 12px, max 1 at a time) -->
+                    <Grid x:Name="AlertLayer" IsVisible="False" IsHitTestVisible="True" />
+
+                    <Canvas x:Name="DragPreviewLayer" IsHitTestVisible="False" />
+                </Grid>
+            </Grid>
+
+            <!-- Invisible resize edge & corner hit targets (6px frame) -->
+            <Border x:Name="ResizeTop" Height="4" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="8,0" Background="Transparent" Cursor="SizeNorthSouth" />
+            <Border x:Name="ResizeBottom" Height="4" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="8,0" Background="Transparent" Cursor="SizeNorthSouth" />
+            <Border x:Name="ResizeLeft" Width="4" HorizontalAlignment="Left" VerticalAlignment="Stretch" Margin="0,8" Background="Transparent" Cursor="SizeWestEast" />
+            <Border x:Name="ResizeRight" Width="4" HorizontalAlignment="Right" VerticalAlignment="Stretch" Margin="0,8" Background="Transparent" Cursor="SizeWestEast" />
+            <Border x:Name="ResizeTopLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" Cursor="TopLeftCorner" />
+            <Border x:Name="ResizeTopRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Background="Transparent" Cursor="TopRightCorner" />
+            <Border x:Name="ResizeBottomLeft" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomLeftCorner" />
+            <Border x:Name="ResizeBottomRight" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" Cursor="BottomRightCorner" />
+        </Grid>
+    </Border>
+</Window>

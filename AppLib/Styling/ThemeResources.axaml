@@ -1,0 +1,231 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- Dark Mode (Design/src/tokens.json) -->
+                <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="PaletteBlack">#0F0F0F</Color>
+                    <Color x:Key="PaletteDark">#181818</Color>
+                    <Color x:Key="PaletteDarkGrey">#282828</Color>
+                    <Color x:Key="PaletteWhite">#FCFCFC</Color>
+                    <Color x:Key="PaletteLight">#ECECEC</Color>
+                    <Color x:Key="PaletteLightGrey">#DCDCDC</Color>
+                    <Color x:Key="PaletteGrey">#8A8A8A</Color>
+                    <Color x:Key="PaletteRed">#FF6060</Color>
+                    <Color x:Key="PaletteLightOrange">#FFB060</Color>
+                    <Color x:Key="PaletteGreen">#008744</Color>
+                    <Color x:Key="PaletteUniversalAccent">#2563EB</Color>
+
+                    <SolidColorBrush x:Key="BgCanvasBrush" Color="#0F0F0F" />
+                    <SolidColorBrush x:Key="BgSurfaceBrush" Color="#181818" />
+                    <SolidColorBrush x:Key="BgElevatedBrush" Color="#282828" />
+                    <SolidColorBrush x:Key="BgGlassBrush" Color="#EB282828" />
+                    <SolidColorBrush x:Key="BgSidebarBrush" Color="#282828" />
+                    <SolidColorBrush x:Key="BgAlertGlassBrush" Color="#EB4A1E1E" />
+
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FCFCFC" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8A8A8A" />
+                    <SolidColorBrush x:Key="TextOnAccentBrush" Color="#0F0F0F" />
+                    <SolidColorBrush x:Key="ThemeAccentBrush" Color="#FCFCFC" />
+
+                    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#14FCFCFC" />
+                    <SolidColorBrush x:Key="BorderHighlightBrush" Color="#29FCFCFC" />
+                    <SolidColorBrush x:Key="BorderDividerBrush" Color="#282828" />
+                    <SolidColorBrush x:Key="BorderOuterWindowBrush" Color="#DCDCDC" />
+                    <SolidColorBrush x:Key="BorderFloatingBrush" Color="#DCDCDC" />
+
+                    <SolidColorBrush x:Key="ButtonHoverTintBrush" Color="#14FCFCFC" />
+                    <SolidColorBrush x:Key="ButtonPressedTintBrush" Color="#24FCFCFC" />
+                    <SolidColorBrush x:Key="ButtonActiveTintBrush" Color="#1EFCFCFC" />
+                    <SolidColorBrush x:Key="ButtonTransparentBrush" Color="#00FCFCFC" />
+
+                    <SolidColorBrush x:Key="StatusRedBrush" Color="#FF6060" />
+                    <SolidColorBrush x:Key="StatusOrangeBrush" Color="#FFB060" />
+                    <SolidColorBrush x:Key="StatusGreenBrush" Color="#008744" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+                </ResourceDictionary>
+
+                <!-- Light Mode (Design/src/tokens.json) -->
+                <ResourceDictionary x:Key="Light">
+                    <Color x:Key="PaletteBlack">#0F0F0F</Color>
+                    <Color x:Key="PaletteDark">#181818</Color>
+                    <Color x:Key="PaletteDarkGrey">#282828</Color>
+                    <Color x:Key="PaletteWhite">#FCFCFC</Color>
+                    <Color x:Key="PaletteLight">#ECECEC</Color>
+                    <Color x:Key="PaletteLightGrey">#DCDCDC</Color>
+                    <Color x:Key="PaletteGrey">#8A8A8A</Color>
+                    <Color x:Key="PaletteRed">#FF6060</Color>
+                    <Color x:Key="PaletteLightOrange">#FFB060</Color>
+                    <Color x:Key="PaletteGreen">#008744</Color>
+                    <Color x:Key="PaletteUniversalAccent">#2563EB</Color>
+
+                    <SolidColorBrush x:Key="BgCanvasBrush" Color="#FCFCFC" />
+                    <SolidColorBrush x:Key="BgSurfaceBrush" Color="#ECECEC" />
+                    <SolidColorBrush x:Key="BgElevatedBrush" Color="#FCFCFC" />
+                    <SolidColorBrush x:Key="BgGlassBrush" Color="#EBFCFCFC" />
+                    <SolidColorBrush x:Key="BgSidebarBrush" Color="#FCFCFC" />
+                    <SolidColorBrush x:Key="BgAlertGlassBrush" Color="#EBFFE5E5" />
+
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F0F0F" />
+                    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#8A8A8A" />
+                    <SolidColorBrush x:Key="TextOnAccentBrush" Color="#0F0F0F" />
+                    <SolidColorBrush x:Key="ThemeAccentBrush" Color="#0F0F0F" />
+
+                    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#1A0F0F0F" />
+                    <SolidColorBrush x:Key="BorderHighlightBrush" Color="#CCFCFCFC" />
+                    <SolidColorBrush x:Key="BorderDividerBrush" Color="#DCDCDC" />
+                    <SolidColorBrush x:Key="BorderOuterWindowBrush" Color="#282828" />
+                    <SolidColorBrush x:Key="BorderFloatingBrush" Color="#282828" />
+
+                    <SolidColorBrush x:Key="ButtonHoverTintBrush" Color="#1A0F0F0F" />
+                    <SolidColorBrush x:Key="ButtonPressedTintBrush" Color="#280F0F0F" />
+                    <SolidColorBrush x:Key="ButtonActiveTintBrush" Color="#200F0F0F" />
+                    <SolidColorBrush x:Key="ButtonTransparentBrush" Color="#000F0F0F" />
+
+                    <SolidColorBrush x:Key="StatusRedBrush" Color="#FF6060" />
+                    <SolidColorBrush x:Key="StatusOrangeBrush" Color="#FFB060" />
+                    <SolidColorBrush x:Key="StatusGreenBrush" Color="#008744" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Geometry Tokens (2px grid) -->
+            <CornerRadius x:Key="RadiusSm">4</CornerRadius>
+            <CornerRadius x:Key="RadiusMd">8</CornerRadius>
+            <CornerRadius x:Key="RadiusLg">14</CornerRadius>
+            <Thickness x:Key="BorderDefault">2</Thickness>
+            <Thickness x:Key="BorderDivider">4</Thickness>
+            <Thickness x:Key="FramePadding">6</Thickness>
+        </ResourceDictionary>
+    </Styles.Resources>
+
+    <!-- Keep scrollbars easy to grab on both orientations. -->
+    <Style Selector="ScrollBar:vertical">
+        <Setter Property="Width" Value="12" />
+        <Setter Property="MinWidth" Value="12" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ScrollBar:horizontal">
+        <Setter Property="Height" Value="12" />
+        <Setter Property="MinHeight" Value="12" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Global TextBox: identical look in Default, Hover, Focus (Design/src/elements.md #07) -->
+    <Style Selector="TextBox.sd-input">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBox.sd-input:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+    </Style>
+    <Style Selector="TextBox.sd-input:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+
+    <!-- Free TextBox variant (no border, no effects) -->
+    <Style Selector="TextBox.sd-input-free">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBox.sd-input-free:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="TextBox.sd-input-free:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- Design System Box Container -->
+    <Style Selector="Border.sd-box">
+        <Setter Property="Background" Value="{DynamicResource BgElevatedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <!-- Override default ComboBox hover/focus border slightly -->
+    <Style Selector="ComboBox.sd-combo">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderDividerBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="ComboBox.sd-combo /template/ Border#PopupBorder">
+        <Setter Property="Background" Value="{DynamicResource BgGlassBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFloatingBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="ComboBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Margin" Value="0,1" />
+        <Setter Property="Padding" Value="8,5" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFloatingBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderFloatingBrush}" />
+    </Style>
+
+    <!-- Default Button override to eliminate system hover flash -->
+    <Style Selector="Button.sd-btn">
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.15" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.sd-btn /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{TemplateBinding Background}" />
+        <Setter Property="BorderBrush" Value="{TemplateBinding BorderBrush}" />
+        <Setter Property="BorderThickness" Value="{TemplateBinding BorderThickness}" />
+        <Setter Property="CornerRadius" Value="{TemplateBinding CornerRadius}" />
+        <Setter Property="Padding" Value="{TemplateBinding Padding}" />
+    </Style>
+
+    <!-- Custom ContextMenu FlyoutPresenter: strip default Fluent chrome -->
+    <Style Selector="FlyoutPresenter.sd-ctx-flyout">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+</Styles>

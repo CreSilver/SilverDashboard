@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="AppLib/AppLib.csproj" />
+  <Project Path="SilverDashboard/SilverDashboard.csproj" />
+</Solution>

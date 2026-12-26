@@ -1,1 +1,13 @@
+/AppLib/bin/
+/AppLib/obj/
+/AppLib/config/
 
+/SilverDashboard/bin/
+/SilverDashboard/obj/
+/SilverDashboard/config/
+/SilverDashboard/publish/
+
+# Nastavení Rideru a systému
+/.idea/
+/.run/
+/.vscode/
