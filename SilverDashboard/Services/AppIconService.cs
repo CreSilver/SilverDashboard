@@ -15,7 +15,7 @@ public static class AppIconService
     private static readonly HashSet<string> AvailableIcons = new(StringComparer.Ordinal)
     {
         "arrow_up", "bold", "checkmark", "close", "context_horizontal", "context_vertical", "drag_and_drop", "image",
-        "daynight_cycle", "loading", "lock_lock", "lock_unlock", "moon", "pause",
+        "daynight_cycle", "loading", "lock_lock", "lock_unlock", "moon", "next", "note", "pause",
         "italic", "palette", "pin", "play", "refresh-restart", "save", "setting", "sun",
         "text_align_cent", "text_align_side", "trash"
     };

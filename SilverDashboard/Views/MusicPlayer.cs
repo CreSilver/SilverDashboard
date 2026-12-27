@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using SilverDashboard.Services;
 using SilverDashboard.ViewModels;
 
@@ -14,11 +15,21 @@ namespace SilverDashboard.Views;
 /// @brief Compact view over the shared music playback service.
 public sealed class MusicPlayer : Border, IDisposable
 {
+    private const double DiscSize = 112;
+    private const double SpinDegreesPerTick = 1.6;
+
     private readonly MusicPlaybackService _playback;
+    private readonly AppState _state;
     private readonly TextBlock _trackTitle;
     private readonly TextBlock _unavailable;
     private readonly Slider _timeline;
-    private readonly Ellipse _record;
+    private readonly AllowButton _playPauseButton;
+    private readonly StandardButton _shuffleButton;
+    private readonly StandardButton _sequentialButton;
+    private readonly Grid _rotatingDisc;
+    private readonly RotateTransform _recordTransform = new();
+    private readonly DispatcherTimer _spinTimer;
+    private bool _showingPauseIcon;
     private bool _updatingTimeline;
     private bool _disposed;
     private double _angle;
@@ -28,38 +39,43 @@ public sealed class MusicPlayer : Border, IDisposable
     /// @param framed Whether to draw the standard dashboard box frame and padding around the player.
     public MusicPlayer(AppState state, bool framed = true)
     {
+        _state = state;
         _playback = state.MusicPlayback;
+
+        _spinTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(33)
+        };
+        _spinTimer.Tick += OnSpinTick;
 
         var title = UiHelpers.CreateText(state.T("music_widget_title"), 15, FontWeight.SemiBold);
         _trackTitle = UiHelpers.CreateText(string.Empty, 14, FontWeight.Medium);
         _unavailable = UiHelpers.CreateText(state.T("quickrunner_music_none_found"), 12, secondary: true);
 
-        _record = new Ellipse
+        _rotatingDisc = BuildVinylDisc();
+        var discShadow = new Ellipse
         {
-            Width = 112,
-            Height = 112,
-            Fill = new SolidColorBrush(Color.Parse("#17171B")),
-            Stroke = new SolidColorBrush(Color.Parse("#55555B")),
-            StrokeThickness = 2,
-            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
-            RenderTransform = new RotateTransform()
+            Width = DiscSize,
+            Height = DiscSize,
+            Fill = new SolidColorBrush(Color.Parse("#1A1A1E")),
+            IsHitTestVisible = false,
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 10,
+                OffsetX = 0,
+                OffsetY = 3,
+                Opacity = 0.35,
+                Color = Colors.Black
+            }
         };
-
-        var disc = new Grid
+        var discContainer = new Grid
         {
-            Width = 112,
-            Height = 112,
+            Width = DiscSize,
+            Height = DiscSize,
             Children =
             {
-                _record,
-                new Ellipse
-                {
-                    Width = 24,
-                    Height = 24,
-                    Fill = new SolidColorBrush(Color.Parse("#C64C42")),
-                    Stroke = Brushes.White,
-                    StrokeThickness = 1
-                }
+                discShadow,
+                _rotatingDisc
             }
         };
 
@@ -71,32 +87,57 @@ public sealed class MusicPlayer : Border, IDisposable
         };
         _timeline.PropertyChanged += OnTimelineChanged;
 
-        var shuffle = new StandardButton(state.T("music_shuffle"));
-        var sequential = new StandardButton(state.T("music_sequential"));
-        shuffle.Click += (_, _) => _playback.SetShuffle(true);
-        sequential.Click += (_, _) => _playback.SetShuffle(false);
+        _shuffleButton = new StandardButton(state.T("music_shuffle"));
+        _sequentialButton = new StandardButton(state.T("music_sequential"));
+        _shuffleButton.Click += (_, _) => _playback.SetShuffle(true);
+        _sequentialButton.Click += (_, _) => _playback.SetShuffle(false);
 
         var modes = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 5,
-            Children = { shuffle, sequential }
+            Children = { _shuffleButton, _sequentialButton }
         };
 
-        var previous = new StandardButton("|◀");
-        var play = new AllowButton(state.T("btn_start"));
-        var pause = new StandardButton(state.T("btn_pause"));
-        var next = new StandardButton("▶|");
+        var previous = new StandardButton(string.Empty)
+        {
+            Width = 36,
+            Height = 32,
+            Padding = new Thickness(6)
+        };
+        previous.SetIconControl(AppIconService.CreateImage("next", 16, rotation: 180));
         previous.Click += async (_, _) => await _playback.MoveAsync(-1);
-        play.Click += async (_, _) => await _playback.PlayAsync();
-        pause.Click += async (_, _) => await _playback.PauseAsync();
+
+        _playPauseButton = new AllowButton(string.Empty)
+        {
+            Width = 42,
+            Height = 32,
+            Padding = new Thickness(6)
+        };
+        _playPauseButton.SetIconControl(AppIconService.CreateImage("play", 16));
+        ToolTip.SetTip(_playPauseButton, state.T("btn_start"));
+        _playPauseButton.Click += async (_, _) =>
+        {
+            if (_playback.IsPlaying)
+                await _playback.PauseAsync();
+            else
+                await _playback.PlayAsync();
+        };
+
+        var next = new StandardButton(string.Empty)
+        {
+            Width = 36,
+            Height = 32,
+            Padding = new Thickness(6)
+        };
+        next.SetIconControl(AppIconService.CreateImage("next", 16));
         next.Click += async (_, _) => await _playback.MoveAsync(1);
 
         var controls = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 5,
-            Children = { previous, play, pause, next }
+            Children = { previous, _playPauseButton, next }
         };
 
         var details = new StackPanel
@@ -109,7 +150,7 @@ public sealed class MusicPlayer : Border, IDisposable
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*"),
             ColumnSpacing = 16,
-            Children = { disc, details }
+            Children = { discContainer, details }
         };
         Grid.SetColumn(details, 1);
 
@@ -140,22 +181,90 @@ public sealed class MusicPlayer : Border, IDisposable
         UpdatePlaybackState();
     }
 
-    /// @brief Unsubscribes from playback and timeline events and releases the child tree.
+    /// @brief Unsubscribes from playback and timer events and releases the child tree.
     public void Dispose()
     {
         if (_disposed)
             return;
 
         _disposed = true;
+        _spinTimer.Stop();
+        _spinTimer.Tick -= OnSpinTick;
         _playback.Changed -= OnPlaybackChanged;
         _timeline.PropertyChanged -= OnTimelineChanged;
         Child = null;
     }
 
+    /// @brief Builds the minimal rotating vinyl record with two subtle grooves, center label, and spindle hole.
+    /// @return Grid containing the rotating vinyl disc layers.
+    private Grid BuildVinylDisc()
+    {
+        var disc = new Grid
+        {
+            Width = DiscSize,
+            Height = DiscSize,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            RenderTransform = _recordTransform
+        };
+
+        disc.Children.Add(new Ellipse
+        {
+            Width = DiscSize,
+            Height = DiscSize,
+            Fill = new SolidColorBrush(Color.Parse("#1A1A1E")),
+            Stroke = new SolidColorBrush(Color.Parse("#3A3A42")),
+            StrokeThickness = 1.5
+        });
+
+        double[] grooveDiameters = [88, 66];
+        foreach (var diameter in grooveDiameters)
+        {
+            disc.Children.Add(new Ellipse
+            {
+                Width = diameter,
+                Height = diameter,
+                Stroke = new SolidColorBrush(Color.FromArgb(30, 255, 255, 255)),
+                StrokeThickness = 1,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        // Center label
+        disc.Children.Add(new Ellipse
+        {
+            Width = 34,
+            Height = 34,
+            Fill = new SolidColorBrush(Color.Parse("#B94B42")),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        // Rotating note icon in the center of the label
+        var noteIcon = AppIconService.CreateImage("note", 18);
+        noteIcon.SetIconTint(new SolidColorBrush(Color.FromArgb(235, 255, 255, 255)));
+        disc.Children.Add(noteIcon);
+
+        return disc;
+    }
+
+    /// @brief Advances the vinyl rotation angle while playback is active.
+    private void OnSpinTick(object? sender, EventArgs e)
+    {
+        if (_disposed || !_playback.IsPlaying)
+        {
+            _spinTimer.Stop();
+            return;
+        }
+
+        _angle = (_angle + SpinDegreesPerTick) % 360;
+        _recordTransform.Angle = _angle;
+    }
+
     /// @brief Refreshes the view when the playback service state changes.
     private void OnPlaybackChanged(object? sender, EventArgs e) => UpdatePlaybackState();
 
-    /// @brief Synchronizes track info, timeline position, and record rotation with playback state.
+    /// @brief Synchronizes track info, timeline position, and record spinning state with playback state.
     private void UpdatePlaybackState()
     {
         if (_disposed)
@@ -165,9 +274,25 @@ public sealed class MusicPlayer : Border, IDisposable
         _unavailable.IsVisible = !hasTracks;
         _trackTitle.IsVisible = hasTracks;
         _timeline.IsVisible = hasTracks;
+
+        var isShuffle = _playback.ShuffleEnabled;
+        _shuffleButton.IsActive = isShuffle;
+        _shuffleButton.Opacity = isShuffle ? 1.0 : 0.7;
+        _sequentialButton.IsActive = !isShuffle;
+        _sequentialButton.Opacity = !isShuffle ? 1.0 : 0.7;
+
+        var shouldShowPause = hasTracks && _playback.IsPlaying;
+        if (_showingPauseIcon != shouldShowPause)
+        {
+            _showingPauseIcon = shouldShowPause;
+            _playPauseButton.SetIconControl(AppIconService.CreateImage(shouldShowPause ? "pause" : "play", 16));
+            ToolTip.SetTip(_playPauseButton, _state.T(shouldShowPause ? "btn_pause" : "btn_start"));
+        }
+
         if (!hasTracks)
         {
             _trackTitle.Text = string.Empty;
+            _spinTimer.Stop();
             return;
         }
 
@@ -180,10 +305,14 @@ public sealed class MusicPlayer : Border, IDisposable
             _updatingTimeline = false;
         }
 
-        if (_playback.IsPlaying && _record.RenderTransform is RotateTransform rotate)
+        if (_playback.IsPlaying)
         {
-            _angle = (_angle + 2.5) % 360;
-            rotate.Angle = _angle;
+            if (!_spinTimer.IsEnabled)
+                _spinTimer.Start();
+        }
+        else if (_spinTimer.IsEnabled)
+        {
+            _spinTimer.Stop();
         }
     }
 

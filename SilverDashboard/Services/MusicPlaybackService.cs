@@ -23,12 +23,14 @@ public sealed class MusicPlaybackService : IDisposable
     private int _busy;
     private int _moving;
     private bool _shuffle;
+    private bool _userPaused;
+    private bool _wasPlaying;
     private bool _disposed;
 
     public event EventHandler? Changed;
     public IReadOnlyList<string> Tracks => _tracks;
     public string? CurrentTrackPath => _player?.Source ?? (_tracks.Count > _index ? _tracks[_index] : null);
-    public string CurrentTrackName => CurrentTrackPath == null ? string.Empty : Path.GetFileName(CurrentTrackPath);
+    public string CurrentTrackName => CurrentTrackPath == null ? string.Empty : Path.GetFileNameWithoutExtension(CurrentTrackPath);
     public bool IsPlaying { get; private set; }
     public TimeSpan Position { get; private set; }
     public TimeSpan Duration { get; private set; }
@@ -100,7 +102,13 @@ public sealed class MusicPlaybackService : IDisposable
                 if (previous != null) await Task.Run(previous.Dispose);
                 _player = await Task.Run(() => DashboardAudioControl.Load(path));
             }
-            if (_player is { } player) await Task.Run(player.Play);
+            if (_player is { } player)
+            {
+                _userPaused = false;
+                await Task.Run(player.Play);
+                IsPlaying = true;
+                _wasPlaying = true;
+            }
         }
         finally { _gate.Release(); }
         NotifyChanged();
@@ -109,7 +117,13 @@ public sealed class MusicPlaybackService : IDisposable
     public async Task PauseAsync()
     {
         await _gate.WaitAsync();
-        try { if (_player is { } player) await Task.Run(player.Pause); }
+        try
+        {
+            _userPaused = true;
+            _wasPlaying = false;
+            IsPlaying = false;
+            if (_player is { } player) await Task.Run(player.Pause);
+        }
         finally { _gate.Release(); }
         NotifyChanged();
     }
@@ -146,6 +160,8 @@ public sealed class MusicPlaybackService : IDisposable
 
                 var player = _player;
                 _player = null;
+                _userPaused = false;
+                _wasPlaying = false;
                 IsPlaying = false;
                 Position = Duration = TimeSpan.Zero;
                 if (player != null) await Task.Run(player.Dispose);
@@ -186,8 +202,11 @@ public sealed class MusicPlaybackService : IDisposable
             Position = position;
             Duration = duration;
             IsPlaying = playing;
+            var reachedEnd = duration > TimeSpan.Zero && position >= duration - TimeSpan.FromMilliseconds(350);
+            var stoppedNaturally = _wasPlaying && !playing && !_userPaused;
+            _wasPlaying = playing;
             NotifyChanged();
-            if (!playing && duration > TimeSpan.Zero && position >= duration && Interlocked.CompareExchange(ref _moving, 0, 0) == 0)
+            if (!playing && !_userPaused && (reachedEnd || stoppedNaturally) && Interlocked.CompareExchange(ref _moving, 0, 0) == 0)
                 await MoveAsync(1);
         }
         catch (Exception ex) { ErrorHandlerReport("AUDIO_PLAYBACK", ex.Message); }

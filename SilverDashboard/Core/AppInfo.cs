@@ -8,7 +8,7 @@ namespace SilverDashboard.Core;
 public static class AppInfo
 {
     public const string AppName = "SilverDashboard";
-    public const string AppVersion = "2.0 dev7";
+    public const string AppVersion = "2.0 dev7.2";
     public const string AppIconUri = "avares://SilverDashboard/Assets/logo.png";
 
     private static Bitmap? _cachedIcon;
