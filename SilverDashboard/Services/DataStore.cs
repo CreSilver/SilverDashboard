@@ -27,6 +27,7 @@ public static class DataStore
     };
 
     private static string QuickRunnerPath => Path.Combine(Setting.DashboardsDir, "quickrunner.json");
+    private static string MusicPinsPath => Path.Combine(Setting.DashboardsDir, "music-pins.json");
     private static string TodosPath => Path.Combine(Setting.DashboardsDir, "todos.json");
     private static string NotebookCatalogPath => Path.Combine(Setting.NotebooksDir, "notebooks.bin");
 
@@ -74,6 +75,34 @@ public static class DataStore
         catch
         {
             ErrorHandler.ShowError("DATA_SAVE", "quickrunner.json");
+        }
+    }
+
+    public static List<MusicPinItem> LoadMusicPins()
+    {
+        try
+        {
+            Setting.EnsureDirectories();
+            if (!File.Exists(MusicPinsPath)) return new List<MusicPinItem>();
+            return JsonSerializer.Deserialize<List<MusicPinItem>>(File.ReadAllText(MusicPinsPath), JsonOptions) ?? new();
+        }
+        catch
+        {
+            ErrorHandler.ShowError("DATA_LOAD", "music-pins.json");
+            return new List<MusicPinItem>();
+        }
+    }
+
+    public static void SaveMusicPins(List<MusicPinItem> items)
+    {
+        try
+        {
+            Setting.EnsureDirectories();
+            File.WriteAllText(MusicPinsPath, JsonSerializer.Serialize(items, JsonOptions));
+        }
+        catch
+        {
+            ErrorHandler.ShowError("DATA_SAVE", "music-pins.json");
         }
     }
 

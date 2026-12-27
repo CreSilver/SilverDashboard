@@ -26,7 +26,9 @@ public class QuickRunner : IWorkspaceContent, IDisposable
     private readonly ScrollViewer _scrollView;
     private readonly StackPanel _root;
     private readonly List<IDisposable> _renderedIconBitmaps = new();
+    private readonly List<MusicPlayer> _musicWidgets = new();
     private bool _disposed;
+    private bool _showMusic;
 
     public string Id => "quick_runner";
     public string Title => _state.T("sidebar_quick_runner");
@@ -56,6 +58,7 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         };
 
         _state.QuickAppsChanged += OnDataChanged;
+        _state.MusicPinsChanged += OnDataChanged;
         Setting.AccentColorChanged += OnDataChanged;
 
         Rebuild();
@@ -80,7 +83,10 @@ public class QuickRunner : IWorkspaceContent, IDisposable
 
         _disposed = true;
         _state.QuickAppsChanged -= OnDataChanged;
+        _state.MusicPinsChanged -= OnDataChanged;
         Setting.AccentColorChanged -= OnDataChanged;
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
         _root.Children.Clear();
         DisposeRenderedIconBitmaps();
         _scrollView.Content = null;
@@ -92,11 +98,15 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         if (_disposed)
             return;
 
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
         _root.Children.Clear();
         DisposeRenderedIconBitmaps();
         _root.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_title"), 22, FontWeight.Bold));
 
-        // Separated TOP section: 8 pinned slots for LaunchDash
+        _root.Children.Add(BuildPinnedMusicWidget());
+
+        // 8 pinned slots for LaunchDash
         var slotsPanel = new StackPanel { Spacing = 8 };
         slotsPanel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_pinned_title"), 15, FontWeight.SemiBold));
         slotsPanel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_pinned_hint"), 12, secondary: true));
@@ -176,10 +186,31 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         slotsPanel.Children.Add(slotsGrid);
         _root.Children.Add(UiHelpers.CreateBox(slotsPanel, 14, Setting.GetAccentBrush()));
 
+        var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var addButton = new AllowButton(_state.T("quickrunner_add_title"));
-        addButton.HorizontalAlignment = HorizontalAlignment.Left;
         addButton.Click += (_, _) => ShowCreateAppModal();
-        _root.Children.Add(addButton);
+        var addMusicButton = new AllowButton(_state.T("quickrunner_add_music"));
+        addMusicButton.Click += async (_, _) => await AddMusicAsync();
+        actionsRow.Children.Add(addButton);
+        actionsRow.Children.Add(addMusicButton);
+        _root.Children.Add(actionsRow);
+
+        var selector = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var appsToggle = new StandardButton(_state.T("quickrunner_all_title"));
+        var musicToggle = new StandardButton(_state.T("quickrunner_all_music"));
+        appsToggle.Opacity = _showMusic ? 0.65 : 1;
+        musicToggle.Opacity = _showMusic ? 1 : 0.65;
+        appsToggle.Click += (_, _) => { _showMusic = false; Rebuild(); };
+        musicToggle.Click += (_, _) => { _showMusic = true; Rebuild(); };
+        selector.Children.Add(appsToggle);
+        selector.Children.Add(musicToggle);
+        _root.Children.Add(selector);
+
+        if (_showMusic)
+        {
+            BuildMusicList();
+            return;
+        }
 
         // All applications list
         var listPanel = new StackPanel { Spacing = 8 };
@@ -207,13 +238,29 @@ public class QuickRunner : IWorkspaceContent, IDisposable
                 runBtn.SetIconControl(AppIconService.CreateImage("play", 16));
                 runBtn.Click += (_, _) => _state.LaunchApp(app);
 
-                var pinBtn = new OnlyIconButton(
-                    string.Empty,
-                    _state.T(app.PinnedSlot.HasValue ? "quickrunner_unpin" : "quickrunner_pin"))
+                Button pinBtn;
+                if (app.PinnedSlot.HasValue)
                 {
-                    Density = SidebarButtonDensity.Compact
-                };
-                pinBtn.SetIconControl(AppIconService.CreateImage("pin", 16));
+                    var cancelPinButton = new CancelButton(string.Empty)
+                    {
+                        Width = 28,
+                        Height = 28,
+                        MinWidth = 28,
+                        Padding = new Thickness(4)
+                    };
+                    cancelPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                    pinBtn = cancelPinButton;
+                }
+                else
+                {
+                    var regularPinButton = new OnlyIconButton(string.Empty, _state.T("quickrunner_pin"))
+                    {
+                        Density = SidebarButtonDensity.Compact
+                    };
+                    regularPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                    pinBtn = regularPinButton;
+                }
+                ToolTip.SetTip(pinBtn, _state.T(app.PinnedSlot.HasValue ? "quickrunner_unpin" : "quickrunner_pin"));
                 pinBtn.Click += (_, _) =>
                 {
                     if (app.PinnedSlot.HasValue)
@@ -270,6 +317,207 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         }
 
         _root.Children.Add(listPanel);
+    }
+
+    private void BuildMusicList()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_all_music"), 15, FontWeight.SemiBold));
+        if (_state.MusicPins.Count == 0)
+            panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_music_library_empty"), 13, secondary: true));
+        else
+        {
+            foreach (var pin in _state.MusicPins.ToList())
+            {
+                var name = Path.GetFileName(pin.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                var info = new StackPanel
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        UiHelpers.CreateText(name, 14, FontWeight.SemiBold),
+                        UiHelpers.CreateText(pin.Path, 12, secondary: true)
+                    }
+                };
+                var details = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
+                var musicGlyph = UiHelpers.CreateText("♫", 27, FontWeight.SemiBold);
+                musicGlyph.VerticalAlignment = VerticalAlignment.Center;
+                details.Children.Add(musicGlyph);
+                Grid.SetColumn(info, 1);
+                details.Children.Add(info);
+
+                Button pinButton;
+                if (pin.IsPinned)
+                {
+                    var cancelPinButton = new CancelButton(string.Empty)
+                    {
+                        Width = 28,
+                        Height = 28,
+                        MinWidth = 28,
+                        Padding = new Thickness(4)
+                    };
+                    cancelPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                    pinButton = cancelPinButton;
+                }
+                else
+                {
+                    var regularPinButton = new OnlyIconButton(string.Empty, _state.T("quickrunner_pin"))
+                    {
+                        Density = SidebarButtonDensity.Compact
+                    };
+                    regularPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                    pinButton = regularPinButton;
+                }
+                ToolTip.SetTip(pinButton, _state.T(pin.IsPinned ? "quickrunner_unpin" : "quickrunner_pin"));
+                pinButton.Click += (_, _) =>
+                {
+                    if (!pin.IsPinned && _state.MusicPins.Any(item => item.IsPinned))
+                    {
+                        ErrorHandler.ShowError("MUSIC_PIN_LIMIT");
+                        return;
+                    }
+
+                    pin.IsPinned = !pin.IsPinned;
+                    _state.SaveAndNotifyMusicPins();
+                };
+
+                var optionsButton = new OnlyIconButton(string.Empty, _state.T("quickrunner_music_options"))
+                {
+                    Density = SidebarButtonDensity.Compact
+                };
+                optionsButton.SetIconControl(AppIconService.CreateImage("context_horizontal", 16));
+                var optionsMenu = new MenuContext();
+                optionsMenu
+                    .AddItem(_state.T("btn_edit"), () => ShowEditMusicSource(pin))
+                    .AddSeparator()
+                    .AddItem(_state.T("btn_delete"), () => ShowDeleteMusicConfirmation(pin), isDestructive: true);
+                optionsButton.Click += (_, _) => optionsMenu.ShowAt(optionsButton);
+
+                var actions = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { pinButton, optionsButton }
+                };
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+                Grid.SetColumn(actions, 1);
+                row.Children.Add(details);
+                row.Children.Add(actions);
+                panel.Children.Add(UiHelpers.CreateBox(row, 10));
+            }
+        }
+        _root.Children.Add(panel);
+    }
+
+    private void ShowDeleteMusicConfirmation(MusicPinItem item)
+    {
+        var displayName = Path.GetFileName(item.Path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        _showModal(SmallModal.CreateConfirm(
+            _state.T("quickrunner_music_delete_title"),
+            string.Format(_state.T("quickrunner_music_delete_message"), displayName),
+            _state.T("btn_delete"),
+            _state.T("btn_cancel"),
+            () =>
+            {
+                _state.MusicPins.Remove(item);
+                _state.SaveAndNotifyMusicPins();
+            }));
+    }
+
+    private void ShowEditMusicSource(MusicPinItem item)
+    {
+        var top = TopLevel.GetTopLevel(_scrollView);
+        if (top?.StorageProvider == null) return;
+        var pickFile = new AllowButton(_state.T("quickrunner_music_choose_file"));
+        var pickFolder = new AllowButton(_state.T("quickrunner_music_choose_folder"));
+        var cancel = new CancelButton(_state.T("btn_cancel"));
+        SmallModal? modal = null;
+        modal = new SmallModal(_state.T("quickrunner_music_edit_title"),
+            UiHelpers.CreateText(_state.T("quickrunner_music_picker_hint"), 13),
+            buttons: new Control[] { pickFile, pickFolder, cancel });
+        _showModal(modal);
+        cancel.Click += (_, _) => modal.Close();
+        pickFile.Click += async (_, _) =>
+        {
+            modal.Close();
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = _state.T("quickrunner_music_choose_file"),
+                AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("Audio") { Patterns = new[] { "*.wav", "*.mp3", "*.flac", "*.ogg" } } }
+            });
+            if (files.Count == 0) return;
+            item.Path = files[0].Path.LocalPath;
+            item.IsFolder = false;
+            _state.SaveAndNotifyMusicPins();
+        };
+        pickFolder.Click += async (_, _) =>
+        {
+            modal.Close();
+            var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = _state.T("quickrunner_music_choose_folder"),
+                AllowMultiple = false
+            });
+            if (folders.Count == 0) return;
+            item.Path = folders[0].Path.LocalPath;
+            item.IsFolder = true;
+            _state.SaveAndNotifyMusicPins();
+        };
+    }
+
+    private Border BuildPinnedMusicWidget()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        if (!_state.MusicPins.Any(item => item.IsPinned))
+        {
+            panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_pinned_music_title"), 15, FontWeight.SemiBold));
+            panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_music_none_pinned"), 12, secondary: true));
+        }
+        else
+        {
+            var playerWidget = new MusicPlayer(_state, framed: false);
+            _musicWidgets.Add(playerWidget);
+            panel.Children.Add(playerWidget);
+        }
+        return UiHelpers.CreateBox(panel, 12, Setting.GetAccentBrush());
+    }
+
+    private async System.Threading.Tasks.Task AddMusicAsync()
+    {
+        var top = TopLevel.GetTopLevel(_scrollView);
+        if (top?.StorageProvider == null) return;
+        var pickFile = new AllowButton(_state.T("quickrunner_music_choose_file"));
+        var pickFolder = new AllowButton(_state.T("quickrunner_music_choose_folder"));
+        var cancel = new CancelButton(_state.T("btn_cancel"));
+        SmallModal? modal = null;
+        modal = new SmallModal(_state.T("quickrunner_add_music"),
+            UiHelpers.CreateText(_state.T("quickrunner_music_picker_hint"), 13),
+            buttons: new Control[] { pickFile, pickFolder, cancel });
+        _showModal(modal);
+        cancel.Click += (_, _) => modal.Close();
+        pickFile.Click += async (_, _) =>
+        {
+            modal.Close();
+            var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = _state.T("quickrunner_music_choose_file"), AllowMultiple = true,
+                FileTypeFilter = new[] { new FilePickerFileType("Audio") { Patterns = new[] { "*.wav", "*.mp3", "*.flac", "*.ogg" } } }
+            });
+            foreach (var file in files) _state.MusicPins.Add(new MusicPinItem { Path = file.Path.LocalPath, IsPinned = false });
+            if (files.Count > 0) _state.SaveAndNotifyMusicPins();
+        };
+        pickFolder.Click += async (_, _) =>
+        {
+            modal.Close();
+            var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = _state.T("quickrunner_music_choose_folder"), AllowMultiple = true
+            });
+            foreach (var folder in folders) _state.MusicPins.Add(new MusicPinItem { Path = folder.Path.LocalPath, IsFolder = true, IsPinned = false });
+            if (folders.Count > 0) _state.SaveAndNotifyMusicPins();
+        };
     }
 
     /// @brief Prompts before removing an application from quick-launch state.

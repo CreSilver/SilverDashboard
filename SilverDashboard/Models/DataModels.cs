@@ -17,6 +17,16 @@ public class QuickAppItem
     public int? PinnedSlot { get; set; } // 0..7 if pinned to LaunchDash
 }
 
+/// <summary>One pinned audio source: either a file or a folder scanned for supported tracks.</summary>
+public class MusicPinItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Path { get; set; } = string.Empty;
+    public bool IsFolder { get; set; }
+    public bool IsPinned { get; set; }
+    public DateTime AddedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// @brief Represents a task and its placement in the to-do dashboard.
 public class TodoItem
 {

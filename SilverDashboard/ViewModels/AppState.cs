@@ -12,15 +12,18 @@ using SilverDashboard.Services;
 namespace SilverDashboard.ViewModels;
 
 /// @brief Holds shared application data and coordinates persistence, navigation, and notifications.
-public class AppState
+public class AppState : IDisposable
 {
     public Localization Localization { get; }
     public List<QuickAppItem> QuickApps { get; private set; }
+    public List<MusicPinItem> MusicPins { get; private set; }
+    public MusicPlaybackService MusicPlayback { get; }
     public List<TodoItem> Todos { get; private set; }
     public List<NotebookData> Notebooks { get; private set; }
     public bool NotebookCatalogLoaded { get; private set; }
 
     public event EventHandler? QuickAppsChanged;
+    public event EventHandler? MusicPinsChanged;
     public event EventHandler? TodosChanged;
     public event EventHandler? NotebooksChanged;
     public event EventHandler<string>? RequestNavigate;
@@ -31,6 +34,16 @@ public class AppState
     {
         Localization = localization;
         QuickApps = DataStore.LoadQuickApps();
+        MusicPins = DataStore.LoadMusicPins();
+        var existingPinnedMusic = MusicPins.Where(item => item.IsPinned).ToList();
+        if (existingPinnedMusic.Count > 1)
+        {
+            foreach (var item in existingPinnedMusic.Skip(1))
+                item.IsPinned = false;
+            DataStore.SaveMusicPins(MusicPins);
+        }
+        MusicPlayback = new MusicPlaybackService();
+        _ = MusicPlayback.SetSourcesAsync(MusicPins);
         Todos = DataStore.LoadTodos();
         Notebooks = new List<NotebookData>();
     }
@@ -39,6 +52,8 @@ public class AppState
     /// @param code Localization phrase key.
     /// @return Localized phrase text.
     public string T(string code) => Localization.GetPhrase(code);
+
+    public void Dispose() => MusicPlayback.Dispose();
 
     /// @brief Loads the notebook catalog off the UI thread and publishes it on the UI thread.
     public async Task InitializeNotebookCatalogAsync()
@@ -65,6 +80,13 @@ public class AppState
     {
         DataStore.SaveQuickApps(QuickApps);
         QuickAppsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SaveAndNotifyMusicPins()
+    {
+        DataStore.SaveMusicPins(MusicPins);
+        _ = MusicPlayback.SetSourcesAsync(MusicPins);
+        MusicPinsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// @brief Persists to-do items and notifies subscribers.

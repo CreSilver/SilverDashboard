@@ -11,7 +11,8 @@
         x:Class="SilverDashboard.MainWindow"
         Title="SilverDashboard"
         Background="Transparent"
-        TransparencyLevelHint="Transparent">
+        TransparencyLevelHint="Transparent"
+        Icon="/Assets/app.ico">
 
     <!-- 1px outer border line with rounded corners (14px outer - 6px frame = 8px inner radius) -->
     <Border x:Name="OuterFrameBorder"

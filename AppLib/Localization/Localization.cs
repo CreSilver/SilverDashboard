@@ -92,14 +92,31 @@ public class Localization
         ["timer_done_message"] = "Your countdown timer has finished.",
         ["quick_access_title"] = "Quick Access",
         ["quick_access_empty"] = "Select up to 8 apps in Quick Runner.",
+        ["quick_apps_title"] = "Quick Apps",
 
         // QuickRunner
         ["quickrunner_title"] = "Quick Runner",
         ["quickrunner_pinned_title"] = "Pinned for Launch Dashboard (8 slots)",
-        ["quickrunner_pinned_hint"] = "Choose up to 8 apps to show in Quick Access on the main dashboard.",
+        ["quickrunner_pinned_hint"] = "Choose up to 8 apps to show in Quick Apps on the main dashboard.",
         ["quickrunner_slot_empty"] = "Empty Slot",
         ["quickrunner_all_title"] = "All Applications",
         ["quickrunner_add_title"] = "Add Application",
+        ["quickrunner_add_music"] = "Add Music",
+        ["quickrunner_all_music"] = "All Music",
+        ["quickrunner_music_none_pinned"] = "No music is pinned.",
+        ["quickrunner_music_library_empty"] = "No music has been added yet.",
+        ["quickrunner_pinned_music_title"] = "Pinned Music / Playlists",
+        ["quickrunner_music_none_found"] = "No music was found.",
+        ["quickrunner_music_picker_hint"] = "Choose an audio file or a folder containing audio.",
+        ["quickrunner_music_choose_file"] = "Choose Music Files",
+        ["quickrunner_music_choose_folder"] = "Choose Music Folder",
+        ["quickrunner_music_options"] = "Music source options",
+        ["quickrunner_music_edit_title"] = "Edit Music Source",
+        ["quickrunner_music_delete_title"] = "Delete Music Source",
+        ["quickrunner_music_delete_message"] = "Are you sure you want to remove '{0}' from the music library?",
+        ["music_widget_title"] = "Music Player",
+        ["music_shuffle"] = "Shuffle",
+        ["music_sequential"] = "Play in order",
         ["quickrunner_app_settings"] = "Application Settings",
         ["quickrunner_app_options"] = "Application options",
         ["quickrunner_app_name"] = "Name",
@@ -218,10 +235,13 @@ public class Localization
         ["err_empty_name"] = "Name cannot be empty.",
         ["err_empty_path"] = "Executable path or command cannot be empty.",
         ["err_pin_limit"] = "You can pin at most 8 applications to the main dashboard.",
+        ["err_music_pin_limit"] = "Only one music source can be pinned at a time.",
         ["err_icon_load"] = "Unable to load the application icon. Using the default icon.",
         ["err_icon_picker"] = "Unable to open the icon file picker.",
         ["err_memory_leak"] = "A tracked object was not shut down correctly or is still reachable.",
-        ["err_notebook_empty_name"] = "Notebook name cannot be empty."
+        ["err_notebook_empty_name"] = "Notebook name cannot be empty.",
+        ["err_audio_load"] = "Failed to load the audio file.",
+        ["err_audio_playback"] = "Audio playback failed."
     };
 
     private readonly string _localizationDirectory;

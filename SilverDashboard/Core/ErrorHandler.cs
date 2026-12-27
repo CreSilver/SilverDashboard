@@ -26,10 +26,13 @@ public static class ErrorHandler
             "EMPTY_NAME" => "err_empty_name",
             "EMPTY_PATH" => "err_empty_path",
             "PIN_LIMIT" => "err_pin_limit",
+            "MUSIC_PIN_LIMIT" => "err_music_pin_limit",
             "ICON_LOAD" => "err_icon_load",
             "ICON_PICKER" => "err_icon_picker",
             "MEMORY_LEAK" => "err_memory_leak",
             "NOTEBOOK_EMPTY_NAME" => "err_notebook_empty_name",
+            "AUDIO_LOAD" => "err_audio_load",
+            "AUDIO_PLAYBACK" => "err_audio_playback",
             _ => "err_unknown"
         };
 

@@ -57,6 +57,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
     private readonly ScrollViewer _scrollView;
     private readonly StackPanel _root;
     private readonly List<IDisposable> _renderedIconBitmaps = new();
+    private readonly List<MusicPlayer> _musicWidgets = new();
 
     // Clock display
     private readonly DispatcherTimer _clockTimer;
@@ -118,6 +119,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
 
         _state.TodosChanged += OnDashboardDataChanged;
         _state.QuickAppsChanged += OnDashboardDataChanged;
+        _state.MusicPinsChanged += OnDashboardDataChanged;
         Setting.SettingsSaved += OnDashboardDataChanged;
         Setting.AccentColorChanged += OnDashboardDataChanged;
 
@@ -151,6 +153,9 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         _countdownTimer.Tick -= OnCountdownTimerTick;
         _state.TodosChanged -= OnDashboardDataChanged;
         _state.QuickAppsChanged -= OnDashboardDataChanged;
+        _state.MusicPinsChanged -= OnDashboardDataChanged;
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
         Setting.SettingsSaved -= OnDashboardDataChanged;
         Setting.AccentColorChanged -= OnDashboardDataChanged;
         _root.Children.Clear();
@@ -171,6 +176,8 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         if (_disposed)
             return;
 
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
         _root.Children.Clear();
         DisposeRenderedIconBitmaps();
 
@@ -222,7 +229,14 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         // 2. To-Do on the left; Quick Access and tools on the right
         var todoBox = BuildTodoOverviewBox();
         var rightColumn = new StackPanel { Spacing = 14 };
-        rightColumn.Children.Add(BuildQuickAccessBox());
+        if (_state.MusicPins.Any(item => item.IsPinned))
+        {
+            var musicWidget = new MusicPlayer(_state);
+            _musicWidgets.Add(musicWidget);
+            rightColumn.Children.Add(musicWidget);
+        }
+        if (_state.QuickApps.Any(app => app.PinnedSlot is >= 0 and < QuickAppItem.MaxPinnedApps))
+            rightColumn.Children.Add(BuildQuickAppsBox());
         rightColumn.Children.Add(BuildStopwatchBox());
         rightColumn.Children.Add(BuildTimerBox());
 
@@ -318,7 +332,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
 
     /// @brief Builds the grid of pinned quick-launch applications.
     /// @return Box containing quick-access controls.
-    private Border BuildQuickAccessBox()
+    private Border BuildQuickAppsBox()
     {
         var pinned = _state.QuickApps
             .Where(a => a.PinnedSlot is >= 0 and < QuickAppItem.MaxPinnedApps)
@@ -326,7 +340,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
             .ToList();
 
         var headerDock = new DockPanel { LastChildFill = false };
-        var title = UiHelpers.CreateText(_state.T("quick_access_title"), 15, FontWeight.SemiBold);
+        var title = UiHelpers.CreateText(_state.T("quick_apps_title"), 15, FontWeight.SemiBold);
         title.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(title, Dock.Left);
 
@@ -345,13 +359,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         stack.Children.Add(headerDock);
         stack.Children.Add(divider);
 
-        if (pinned.Count == 0)
-        {
-            var empty = UiHelpers.CreateText(_state.T("quick_access_empty"), 12, secondary: true);
-            empty.Margin = new Thickness(0, 10, 0, 10);
-            stack.Children.Add(empty);
-        }
-        else
+        if (pinned.Count > 0)
         {
             var grid = new Grid
             {

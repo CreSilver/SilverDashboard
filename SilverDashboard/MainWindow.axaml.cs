@@ -219,6 +219,7 @@ public partial class MainWindow : Window
         _activeAlert?.Close();
         _sidebar.Dispose();
         _workspace.Dispose();
+        _state.Dispose();
         SidebarHost.Content = null;
         WorkspaceHost.Content = null;
         ErrorHandler.ShowAlertCallback = null;
