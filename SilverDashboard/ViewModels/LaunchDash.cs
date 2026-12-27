@@ -819,9 +819,13 @@ public class LaunchDash : IWorkspaceContent, IDisposable
             _timerRunning = false;
             SetTimerInputsEnabled(true);
 
+            var title = _state.T("timer_done_title");
+            var message = _state.T("timer_done_message");
+            AppLib.Notifications.NodificationHelper.SendNotification(title, message, AppInfo.AppName);
+
             _showModal(SmallModal.CreateInfo(
-                _state.T("timer_done_title"),
-                _state.T("timer_done_message"),
+                title,
+                message,
                 _state.T("btn_ok")));
             Rebuild();
             return;

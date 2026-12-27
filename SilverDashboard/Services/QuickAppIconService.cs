@@ -84,52 +84,132 @@ public static class QuickAppIconService
     }
 
     /// @brief Finds a matching Linux desktop entry and loads its referenced icon.
-    /// @param path Executable path or command name.
+    /// @param path Executable path, command name, or direct path to a .desktop file.
     /// @return Normalized PNG bytes, or null when no matching desktop icon is found.
     private static byte[]? LoadLinuxIcon(string path)
     {
-        var executable = Path.GetFileNameWithoutExtension(path);
+        var expandedPath = ExpandHomePath(path.Trim());
+
+        // 1. Direct .desktop file path: read its [Desktop Entry] Icon= directly
+        if (expandedPath.EndsWith(".desktop", StringComparison.OrdinalIgnoreCase) && File.Exists(expandedPath))
+        {
+            var directIcon = ReadDesktopEntryIcon(expandedPath);
+            if (!string.IsNullOrWhiteSpace(directIcon))
+            {
+                var directIconBytes = TryLoadLinuxIconByName(directIcon);
+                if (directIconBytes != null)
+                    return directIconBytes;
+            }
+            return null;
+        }
+
+        // 2. Otherwise search desktop entries whose Exec= matches the target executable/command name
+        var executable = Path.GetFileNameWithoutExtension(expandedPath);
         if (string.IsNullOrWhiteSpace(executable))
-            executable = Path.GetFileName(path);
+            executable = Path.GetFileName(expandedPath);
 
         foreach (var desktopFile in GetDesktopFiles())
         {
-            string[] lines;
-            try
-            {
-                lines = File.ReadAllLines(desktopFile);
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-
-            var execLine = lines.FirstOrDefault(line => line.StartsWith("Exec=", StringComparison.Ordinal));
-            if (execLine == null || !ExecMatches(execLine[5..], executable))
+            var execValue = ReadDesktopEntryField(desktopFile, "Exec");
+            if (execValue == null || !ExecMatches(execValue, executable))
                 continue;
 
-            var iconLine = lines.FirstOrDefault(line => line.StartsWith("Icon=", StringComparison.Ordinal));
-            if (iconLine == null)
+            var iconName = ReadDesktopEntryField(desktopFile, "Icon");
+            if (string.IsNullOrWhiteSpace(iconName))
                 continue;
 
-            var iconPath = FindLinuxIcon(iconLine[5..].Trim());
-            if (iconPath == null)
-                continue;
-
-            using var stream = File.OpenRead(iconPath);
-            return Normalize(stream, Path.GetExtension(iconPath).Equals(".svg", StringComparison.OrdinalIgnoreCase));
+            var iconBytes = TryLoadLinuxIconByName(iconName);
+            if (iconBytes != null)
+                return iconBytes;
         }
 
         return null;
+    }
+
+    /// @brief Reads the Icon field from a .desktop file's [Desktop Entry] section.
+    private static string? ReadDesktopEntryIcon(string desktopFile) =>
+        ReadDesktopEntryField(desktopFile, "Icon");
+
+    /// @brief Reads a field value from the [Desktop Entry] section of a .desktop file.
+    private static string? ReadDesktopEntryField(string desktopFile, string fieldName)
+    {
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(desktopFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        var inMainSection = false;
+        var prefix = fieldName + "=";
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                continue;
+
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                inMainSection = string.Equals(line, "[Desktop Entry]", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (inMainSection && line.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                var value = line[prefix.Length..].Trim();
+                return string.IsNullOrEmpty(value) ? null : value;
+            }
+        }
+
+        return null;
+    }
+
+    /// @brief Resolves a Linux icon name or path and normalizes it to PNG bytes.
+    private static byte[]? TryLoadLinuxIconByName(string iconName)
+    {
+        var expanded = ExpandHomePath(iconName.Trim());
+        var iconPath = FindLinuxIcon(expanded);
+        if (iconPath == null)
+            return null;
+
+        try
+        {
+            using var stream = File.OpenRead(iconPath);
+            return Normalize(stream, Path.GetExtension(iconPath).Equals(".svg", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// @brief Expands a leading "~/" to the current user's home directory.
+    private static string ExpandHomePath(string path)
+    {
+        if (path.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(home))
+                return Path.Combine(home, path[2..]);
+        }
+        return path;
     }
 
     /// @brief Enumerates standard per-user and system directories for desktop entries.
     /// @return Paths of discovered .desktop files.
     private static string[] GetDesktopFiles()
     {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var roots = new[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "applications"),
+            Path.Combine(home, ".local", "share", "applications"),
+            Path.Combine(home, ".local", "share", "flatpak", "exports", "share", "applications"),
+            "/var/lib/flatpak/exports/share/applications",
+            "/var/lib/snapd/desktop/applications",
             "/usr/local/share/applications",
             "/usr/share/applications"
         };
@@ -195,34 +275,35 @@ public static class QuickAppIconService
         if (File.Exists(iconName))
             return iconName;
 
-        var name = Path.GetFileNameWithoutExtension(iconName);
+        // Only strip known image extensions so reverse-DNS names like "org.gnome.Calculator" stay intact
+        var extensions = new[] { ".png", ".svg", ".jpg", ".jpeg" };
+        var existingExt = Path.GetExtension(iconName);
+        var name = extensions.Contains(existingExt, StringComparer.OrdinalIgnoreCase)
+            ? Path.GetFileNameWithoutExtension(iconName)
+            : iconName;
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var roots = new[]
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share", "icons", "hicolor"),
+            Path.Combine(home, ".local", "share", "icons", "hicolor"),
+            Path.Combine(home, ".local", "share", "icons"),
+            Path.Combine(home, ".icons"),
+            Path.Combine(home, ".local", "share", "flatpak", "exports", "share", "icons"),
+            "/var/lib/flatpak/exports/share/icons",
+            "/var/lib/snapd/desktop/icons",
             "/usr/share/icons/hicolor",
             "/usr/share/icons/Adwaita",
+            "/usr/share/icons",
             "/usr/share/pixmaps"
         };
-        var extensions = new[] { ".png", ".svg", ".jpg", ".jpeg" };
 
-        foreach (var root in roots.Where(Directory.Exists))
+        foreach (var root in roots.Distinct(StringComparer.Ordinal).Where(Directory.Exists))
         {
             foreach (var extension in extensions)
             {
-                try
-                {
-                    var match = Directory.EnumerateFiles(root, name + extension, SearchOption.AllDirectories).FirstOrDefault();
-                    if (match != null)
-                        return match;
-                }
-                catch (IOException)
-                {
-                    continue;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    continue;
-                }
+                var match = EnumerateFilesSafely(root, name + extension).FirstOrDefault();
+                if (match != null)
+                    return match;
             }
         }
 

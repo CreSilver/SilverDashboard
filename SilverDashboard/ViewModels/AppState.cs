@@ -174,6 +174,49 @@ public class AppState
         RequestNavigate?.Invoke(this, notebook.Id);
     }
 
+    /// @brief Creates a deep copy of an existing notebook right after it in the catalog and navigates to the copy.
+    /// @param sourceMetadata Catalog entry of the notebook to duplicate.
+    /// @return True when the notebook was duplicated successfully; otherwise, false.
+    public bool DuplicateNotebook(NotebookData sourceMetadata)
+    {
+        if (!NotebookCatalogLoaded)
+            return false;
+
+        var sourceIndex = Notebooks.IndexOf(sourceMetadata);
+        if (sourceIndex < 0)
+            return false;
+
+        var loaded = LoadNotebook(sourceMetadata);
+        if (loaded == null)
+            return false;
+
+        var serializedBlocks = System.Text.Json.JsonSerializer.Serialize(loaded.Blocks ?? new List<NotebookBlock>());
+        var clonedBlocks = System.Text.Json.JsonSerializer.Deserialize<List<NotebookBlock>>(serializedBlocks)
+                           ?? new List<NotebookBlock>();
+        foreach (var block in clonedBlocks)
+            block.Id = Guid.NewGuid().ToString("N");
+
+        var newId = Guid.NewGuid().ToString("N");
+        var duplicate = new NotebookData
+        {
+            Id = newId,
+            FileName = $"{newId}.json",
+            Name = string.Format(T("notebook_copy_suffix"), loaded.Name),
+            Icon = loaded.Icon,
+            ColorHex = loaded.ColorHex,
+            Order = sourceIndex + 1,
+            Blocks = clonedBlocks
+        };
+
+        if (!DataStore.SaveNotebook(duplicate))
+            return false;
+
+        Notebooks.Insert(sourceIndex + 1, DataStore.CreateMetadataShell(duplicate));
+        SaveNotebookOrderAndCatalog();
+        RequestNavigate?.Invoke(this, duplicate.Id);
+        return true;
+    }
+
     /// @brief Moves a notebook by a relative number of catalog positions.
     /// @param notebook Notebook to move.
     /// @param delta Number of positions to move; negative values move earlier.
@@ -262,11 +305,17 @@ public class AppState
 
         try
         {
+            if (OperatingSystem.IsLinux())
+            {
+                LaunchOnLinux(item);
+                return;
+            }
+
             var psi = new ProcessStartInfo
             {
-                FileName = item.Path,
+                FileName = item.Path.Trim(),
                 Arguments = item.Arguments ?? string.Empty,
-                UseShellExecute = !OperatingSystem.IsLinux()
+                UseShellExecute = true
             };
             Process.Start(psi);
         }
@@ -274,5 +323,287 @@ public class AppState
         {
             ErrorHandler.ShowError("LAUNCH_APP", $"{item.Name}: {ex.Message}");
         }
+    }
+
+    /// @brief Launches binaries, .desktop entries, URLs, or general files on Linux.
+    private static void LaunchOnLinux(QuickAppItem item)
+    {
+        var rawPath = item.Path.Trim();
+        var expandedPath = ExpandHomePath(rawPath);
+        var extraArgs = item.Arguments ?? string.Empty;
+
+        // 1. URLs -> xdg-open
+        if (IsUriLike(expandedPath))
+        {
+            StartWithXdgOpen(expandedPath);
+            return;
+        }
+
+        // 2. .desktop files -> parse [Desktop Entry] and launch as application (or URL for Type=Link)
+        if (expandedPath.EndsWith(".desktop", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(expandedPath))
+        {
+            LaunchDesktopEntry(expandedPath, extraArgs);
+            return;
+        }
+
+        // 3. Existing directory -> xdg-open
+        if (System.IO.Directory.Exists(expandedPath))
+        {
+            StartWithXdgOpen(expandedPath);
+            return;
+        }
+
+        // 4. Existing file: executable -> run directly, otherwise open with default handler (xdg-open)
+        if (System.IO.File.Exists(expandedPath))
+        {
+            if (IsExecutableOnLinux(expandedPath))
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = expandedPath,
+                    Arguments = extraArgs,
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(expandedPath) ?? string.Empty,
+                    UseShellExecute = false
+                };
+                Process.Start(psi);
+            }
+            else
+            {
+                StartWithXdgOpen(expandedPath);
+            }
+            return;
+        }
+
+        // 5. Command on PATH (e.g. code, firefox, konsole)
+        var cmdPsi = new ProcessStartInfo
+        {
+            FileName = expandedPath,
+            Arguments = extraArgs,
+            UseShellExecute = false
+        };
+        Process.Start(cmdPsi);
+    }
+
+    /// @brief Parses a freedesktop .desktop entry and launches its Exec command or URL.
+    private static void LaunchDesktopEntry(string desktopFilePath, string extraArgs)
+    {
+        string? execLine = null;
+        string? workDir = null;
+        string? entryType = null;
+        string? url = null;
+        var inDesktopEntrySection = false;
+
+        foreach (var rawLine in System.IO.File.ReadAllLines(desktopFilePath))
+        {
+            var line = rawLine.Trim();
+            if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                continue;
+
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                inDesktopEntrySection = string.Equals(line, "[Desktop Entry]", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inDesktopEntrySection)
+                continue;
+
+            var sep = line.IndexOf('=');
+            if (sep <= 0)
+                continue;
+
+            var key = line[..sep].Trim();
+            var value = line[(sep + 1)..].Trim();
+
+            switch (key)
+            {
+                case "Type":
+                    entryType = value;
+                    break;
+                case "Exec":
+                    execLine = value;
+                    break;
+                case "Path":
+                    workDir = value;
+                    break;
+                case "URL":
+                    url = value;
+                    break;
+            }
+        }
+
+        if (string.Equals(entryType, "Link", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(url))
+        {
+            StartWithXdgOpen(url);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(execLine))
+        {
+            var tokens = SplitDesktopExecLine(execLine);
+            if (tokens.Count > 0)
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = ExpandHomePath(tokens[0]),
+                    UseShellExecute = false
+                };
+
+                for (var i = 1; i < tokens.Count; i++)
+                {
+                    var arg = CleanDesktopFieldCodes(tokens[i]);
+                    if (!string.IsNullOrEmpty(arg))
+                        psi.ArgumentList.Add(arg);
+                }
+
+                if (!string.IsNullOrWhiteSpace(extraArgs))
+                {
+                    foreach (var extra in SplitDesktopExecLine(extraArgs))
+                        psi.ArgumentList.Add(extra);
+                }
+
+                if (!string.IsNullOrWhiteSpace(workDir))
+                {
+                    var expandedWorkDir = ExpandHomePath(workDir);
+                    if (System.IO.Directory.Exists(expandedWorkDir))
+                        psi.WorkingDirectory = expandedWorkDir;
+                }
+
+                Process.Start(psi);
+                return;
+            }
+        }
+
+        // Fallback if Exec line is missing or could not be parsed
+        StartWithXdgOpen(desktopFilePath);
+    }
+
+    /// @brief Opens a file, directory, or URL using xdg-open on Linux.
+    private static void StartWithXdgOpen(string target)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "xdg-open",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add(target);
+        Process.Start(psi);
+    }
+
+    /// @brief Checks whether a Linux file has any execute permission bit set.
+    private static bool IsExecutableOnLinux(string filePath)
+    {
+        if (!OperatingSystem.IsLinux())
+            return false;
+
+        try
+        {
+            var mode = System.IO.File.GetUnixFileMode(filePath);
+            return (mode & (System.IO.UnixFileMode.UserExecute |
+                            System.IO.UnixFileMode.GroupExecute |
+                            System.IO.UnixFileMode.OtherExecute)) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// @brief Expands a leading "~/" to the current user's home directory.
+    private static string ExpandHomePath(string path)
+    {
+        if (path.StartsWith("~/", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(home))
+                return System.IO.Path.Combine(home, path[2..]);
+        }
+        return path;
+    }
+
+    /// @brief Returns true for common URI schemes that should be handed to the OS handler.
+    private static bool IsUriLike(string value)
+    {
+        return value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               value.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+               value.StartsWith("file://", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// @brief Removes freedesktop Exec field codes (e.g. %u, %U, %f, %F) while unescaping %%.
+    private static string CleanDesktopFieldCodes(string token)
+    {
+        var sb = new System.Text.StringBuilder(token.Length);
+        for (var i = 0; i < token.Length; i++)
+        {
+            if (token[i] == '%' && i + 1 < token.Length)
+            {
+                var next = token[i + 1];
+                if (next == '%')
+                {
+                    sb.Append('%');
+                }
+                i++; // skip field code char
+                continue;
+            }
+            sb.Append(token[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// @brief Splits a command/Exec line into tokens respecting quotes and backslash escapes.
+    private static List<string> SplitDesktopExecLine(string commandLine)
+    {
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        var inSingleQuote = false;
+        var inDoubleQuote = false;
+        var escaped = false;
+
+        foreach (var ch in commandLine)
+        {
+            if (escaped)
+            {
+                current.Append(ch);
+                escaped = false;
+                continue;
+            }
+
+            if (ch == '\\' && !inSingleQuote)
+            {
+                escaped = true;
+                continue;
+            }
+
+            if (ch == '\'' && !inDoubleQuote)
+            {
+                inSingleQuote = !inSingleQuote;
+                continue;
+            }
+
+            if (ch == '"' && !inSingleQuote)
+            {
+                inDoubleQuote = !inDoubleQuote;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch) && !inSingleQuote && !inDoubleQuote)
+            {
+                if (current.Length > 0)
+                {
+                    tokens.Add(current.ToString());
+                    current.Clear();
+                }
+                continue;
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+            tokens.Add(current.ToString());
+
+        return tokens;
     }
 }

@@ -705,8 +705,7 @@ public class Notebook : IWorkspaceContent, IDisposable
             RefreshDisplay();
             widgetContent.Children.Add(UiHelpers.CreateBox(
                 itemContent,
-                10,
-                AccentBorderBrush));
+                10));
         }
 
         return widgetContent;
