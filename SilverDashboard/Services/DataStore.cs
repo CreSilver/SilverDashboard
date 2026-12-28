@@ -14,11 +14,12 @@ namespace SilverDashboard.Services;
 public sealed record NotebookCatalogLoadResult(List<NotebookData> Notebooks, List<string> Errors);
 
 /// @brief Persists dashboard data and maintains the notebook metadata catalog.
-/// @details Notebook catalogs use a versioned binary cache; full notebook content remains in JSON files.
+/// @details The binary catalog is authoritative for sidebar metadata and order; notebook content remains in JSON files.
 public static class DataStore
 {
     private const string NotebookCatalogMagic = "SilverDashboardNotebookIndex";
     private const int NotebookCatalogVersion = 1;
+    private static readonly object NotebookCatalogWriteLock = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -197,6 +198,14 @@ public static class DataStore
                 data.Icon ??= "note";
                 data.ColorHex ??= "#2563EB";
                 data.Blocks ??= new List<NotebookBlock>();
+                if (cachedEntries.TryGetValue(fileName, out cached))
+                {
+                    data.Id = cached.Id;
+                    data.Name = cached.Name;
+                    data.Icon = cached.Icon;
+                    data.ColorHex = cached.ColorHex;
+                    data.Order = cached.Order;
+                }
                 SetFileStamp(data, filePath);
 
                 result.Add(CreateMetadataShell(data));
@@ -286,10 +295,11 @@ public static class DataStore
                 throw new JsonException("Notebook data is empty.");
 
             notebook.Id = metadata.Id;
-            notebook.Name ??= string.Empty;
-            notebook.Icon ??= "note";
-            notebook.ColorHex ??= "#2563EB";
+            notebook.Name = metadata.Name;
+            notebook.Icon = metadata.Icon;
+            notebook.ColorHex = metadata.ColorHex;
             notebook.Blocks ??= new List<NotebookBlock>();
+            notebook.Order = metadata.Order;
             notebook.FileName = fileName;
             SetFileStamp(notebook, path);
             metadataChanged = !MetadataMatches(metadata, notebook);
@@ -339,44 +349,6 @@ public static class DataStore
         }
     }
 
-    /// @brief Updates catalog fields while retaining the notebook's existing content blocks.
-    /// @param updatedMetadata New identity, appearance, and ordering metadata.
-    /// @return True when the notebook was read and saved successfully; otherwise, false.
-    public static bool UpdateNotebookMetadata(NotebookData updatedMetadata)
-    {
-        var fileName = GetNotebookFileName(updatedMetadata);
-        var path = Path.Combine(Setting.NotebooksDir, fileName);
-        NotebookData? notebook;
-        try
-        {
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                notebook = JsonSerializer.Deserialize<NotebookData>(stream, JsonOptions);
-            }
-
-            if (notebook == null)
-                throw new JsonException("Notebook data is empty.");
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or JsonException or NotSupportedException)
-        {
-            ErrorHandler.ShowError("DATA_LOAD", $"{fileName}: {ex.Message}");
-            return false;
-        }
-
-        notebook.FileName = fileName;
-        notebook.Id = updatedMetadata.Id;
-        notebook.Name = updatedMetadata.Name;
-        notebook.Icon = updatedMetadata.Icon;
-        notebook.ColorHex = updatedMetadata.ColorHex;
-        notebook.Order = updatedMetadata.Order;
-        notebook.Blocks ??= new List<NotebookBlock>();
-        if (!SaveNotebook(notebook))
-            return false;
-
-        CopyMetadata(notebook, updatedMetadata);
-        return true;
-    }
-
     /// @brief Deletes the notebook file identified by its metadata.
     /// @param metadata Metadata used to resolve the notebook file name.
     /// @return True when the file is absent or was deleted successfully.
@@ -399,10 +371,15 @@ public static class DataStore
 
     /// @brief Writes the supplied notebook metadata to the binary catalog cache.
     /// @param notebooks Notebook metadata to store.
-    public static void SaveNotebookCatalog(List<NotebookData> notebooks)
+    public static bool SaveNotebookCatalog(List<NotebookData> notebooks)
     {
         if (!TryWriteNotebookCatalogCache(notebooks, out var error))
+        {
             ErrorHandler.ShowError("DATA_SAVE", $"notebooks.bin: {error}");
+            return false;
+        }
+
+        return true;
     }
 
     /// @brief Reads and validates the versioned binary notebook catalog.
@@ -466,34 +443,50 @@ public static class DataStore
     /// @return True when the cache was written successfully; otherwise, false.
     private static bool TryWriteNotebookCatalogCache(List<NotebookData> notebooks, out string? error)
     {
-        try
+        lock (NotebookCatalogWriteLock)
         {
-            Directory.CreateDirectory(Setting.NotebooksDir);
-            using var stream = new FileStream(NotebookCatalogPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            using var writer = new BinaryWriter(stream, Encoding.UTF8);
-            writer.Write(NotebookCatalogMagic);
-            writer.Write(NotebookCatalogVersion);
-            writer.Write(notebooks.Count);
-
-            foreach (var notebook in notebooks)
+            var temporaryPath = NotebookCatalogPath + ".tmp";
+            try
             {
-                writer.Write(GetNotebookFileName(notebook));
-                writer.Write(notebook.Id ?? string.Empty);
-                writer.Write(notebook.Name ?? string.Empty);
-                writer.Write(notebook.Icon ?? "note");
-                writer.Write(notebook.ColorHex ?? "#2563EB");
-                writer.Write(notebook.Order);
-                writer.Write(notebook.FileLength);
-                writer.Write(notebook.LastWriteUtcTicks);
-            }
+                Directory.CreateDirectory(Setting.NotebooksDir);
+                using (var stream = new FileStream(
+                           temporaryPath,
+                           FileMode.Create,
+                           FileAccess.Write,
+                           FileShare.None,
+                           4096,
+                           FileOptions.WriteThrough))
+                using (var writer = new BinaryWriter(stream, Encoding.UTF8))
+                {
+                    writer.Write(NotebookCatalogMagic);
+                    writer.Write(NotebookCatalogVersion);
+                    writer.Write(notebooks.Count);
 
-            error = null;
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
-        {
-            error = ex.Message;
-            return false;
+                    foreach (var notebook in notebooks)
+                    {
+                        writer.Write(GetNotebookFileName(notebook));
+                        writer.Write(notebook.Id ?? string.Empty);
+                        writer.Write(notebook.Name ?? string.Empty);
+                        writer.Write(notebook.Icon ?? "note");
+                        writer.Write(notebook.ColorHex ?? "#2563EB");
+                        writer.Write(notebook.Order);
+                        writer.Write(notebook.FileLength);
+                        writer.Write(notebook.LastWriteUtcTicks);
+                    }
+
+                    writer.Flush();
+                    stream.Flush(flushToDisk: true);
+                }
+
+                File.Move(temporaryPath, NotebookCatalogPath, overwrite: true);
+                error = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
+            {
+                error = ex.Message;
+                return false;
+            }
         }
     }
 

@@ -20,6 +20,7 @@ public sealed class DragDropSource : IDisposable
     private readonly Func<PointerPressedEventArgs, bool>? _canStart;
     private readonly DispatcherTimer? _holdTimer;
     private readonly DragDropPreview? _preview;
+    private readonly Action<DragDropEffects>? _onCompleted;
 
     private PointerPressedEventArgs? _pressEvent;
     private IPointer? _pointer;
@@ -37,7 +38,8 @@ public sealed class DragDropSource : IDisposable
         TimeSpan holdDuration,
         double movementThreshold,
         Func<PointerPressedEventArgs, bool>? canStart,
-        DragDropPreview? preview)
+        DragDropPreview? preview,
+        Action<DragDropEffects>? onCompleted)
     {
         _source = source;
         _activationControl = activationControl;
@@ -47,6 +49,7 @@ public sealed class DragDropSource : IDisposable
         _movementThreshold = movementThreshold;
         _canStart = canStart;
         _preview = preview;
+        _onCompleted = onCompleted;
 
         if (_activationMode != DragDropActivationMode.Handle)
         {
@@ -90,6 +93,7 @@ public sealed class DragDropSource : IDisposable
     /// @param movementThreshold Pointer movement in device-independent pixels before activation or cancellation.
     /// @param canStart Optional predicate that can reject a press as a drag start.
     /// @param preview Optional visual preview shown during dragging.
+    /// @param onCompleted Optional callback invoked when a drag operation completes with an effect.
     /// @return A disposable registration that owns the attached event handlers.
     /// @throws ArgumentNullException If source or createData is null.
     /// @throws ArgumentOutOfRangeException If a configured duration or movement threshold is negative or invalid.
@@ -102,7 +106,8 @@ public sealed class DragDropSource : IDisposable
         TimeSpan? holdDuration = null,
         double movementThreshold = 8,
         Func<PointerPressedEventArgs, bool>? canStart = null,
-        DragDropPreview? preview = null)
+        DragDropPreview? preview = null,
+        Action<DragDropEffects>? onCompleted = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(createData);
@@ -126,7 +131,8 @@ public sealed class DragDropSource : IDisposable
             duration,
             movementThreshold,
             canStart,
-            preview);
+            preview,
+            onCompleted);
     }
 
     /// @brief Detaches pointer handlers and stops the long-press timer.
@@ -230,7 +236,9 @@ public sealed class DragDropSource : IDisposable
                 _source.Opacity = 0.35;
                 _source.IsHitTestVisible = false;
             }
-            await DragDrop.DoDragDropAsync(e, _createData(), _effects);
+            var completedEffects = await DragDrop.DoDragDropAsync(e, _createData(), _effects);
+            if (completedEffects != DragDropEffects.None)
+                _onCompleted?.Invoke(completedEffects);
         }
         finally
         {

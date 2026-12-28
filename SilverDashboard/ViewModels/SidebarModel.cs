@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using AppLib.Buttons;
 using AppLib.ContextMenus;
 using AppLib.DragAndDrop;
@@ -358,8 +359,12 @@ public class SidebarModel : IViewModel, IDisposable
             });
             btn.Click += (_, _) => SelectContent(nb);
 
-            DragDrop.SetAllowDrop(btn, true);
-            btn.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+            var notebookRow = new Grid
+            {
+                Children = { btn }
+            };
+            DragDrop.SetAllowDrop(notebookRow, true);
+            notebookRow.AddHandler(DragDrop.DragOverEvent, (_, e) =>
             {
                 var payload = e.DataTransfer.TryGetValue(DataFormat.Text);
                 if (payload?.StartsWith(NotebookDragDataKey + ":", StringComparison.Ordinal) == true)
@@ -368,21 +373,35 @@ public class SidebarModel : IViewModel, IDisposable
                     PreviewNotebookRow(
                         sourceId,
                         nb.Id,
-                        e.GetPosition(btn).Y > btn.Bounds.Height / 2);
+                        e.GetPosition(notebookRow).Y > notebookRow.Bounds.Height / 2);
                     e.DragEffects = DragDropEffects.Move;
                     e.Handled = true;
                 }
             }, RoutingStrategies.Bubble, handledEventsToo: true);
-            btn.AddHandler(DragDrop.DropEvent, (_, e) =>
+            notebookRow.AddHandler(DragDrop.DropEvent, (_, e) =>
             {
                 var payload = e.DataTransfer.TryGetValue(DataFormat.Text);
                 if (payload?.StartsWith(NotebookDragDataKey + ":", StringComparison.Ordinal) == true)
                 {
                     var sourceId = payload[(NotebookDragDataKey.Length + 1)..];
-                    _state.ReorderNotebook(
-                        sourceId,
-                        nb.Id,
-                        e.GetPosition(btn).Y > btn.Bounds.Height / 2);
+                    var visibleOrder = _notebookRows
+                        .OrderBy(pair => _notebookSection.Children.IndexOf(pair.Value))
+                        .Select(pair => pair.Key)
+                        .ToList();
+                    if (sourceId != nb.Id &&
+                        visibleOrder.SequenceEqual(_state.Notebooks.Select(notebook => notebook.Id), StringComparer.Ordinal))
+                    {
+                        visibleOrder.Remove(sourceId);
+                        var targetIndex = visibleOrder.IndexOf(nb.Id);
+                        if (targetIndex >= 0)
+                        {
+                            var insertAfter = e.GetPosition(notebookRow).Y > notebookRow.Bounds.Height / 2;
+                            visibleOrder.Insert(targetIndex + (insertAfter ? 1 : 0), sourceId);
+                        }
+                    }
+
+                    if (sourceId != nb.Id)
+                        _state.SetNotebookOrder(visibleOrder);
                     e.Handled = true;
                 }
             }, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -398,7 +417,21 @@ public class SidebarModel : IViewModel, IDisposable
                 },
                 DragDropEffects.Move,
                 DragDropActivationMode.DragGesture,
-                preview: _dragDropPreview));
+                preview: _dragDropPreview,
+                onCompleted: effects =>
+                {
+                    if ((effects & DragDropEffects.Move) == 0)
+                        return;
+
+                    var completedOrder = _notebookRows
+                        .OrderBy(pair => _notebookSection.Children.IndexOf(pair.Value))
+                        .Select(pair => pair.Key)
+                        .ToList();
+                    if (!completedOrder.SequenceEqual(
+                            _state.Notebooks.Select(notebook => notebook.Id),
+                            StringComparer.Ordinal))
+                        _state.SetNotebookOrder(completedOrder);
+                }));
 
             // Right-click custom context menu (no icons!)
             var ctx = new RightClickContext();
@@ -438,11 +471,6 @@ public class SidebarModel : IViewModel, IDisposable
 
             _notebookButtons[nb.Id] = btn;
 
-            var notebookRow = new Grid
-            {
-                Children = { btn }
-            };
-
             if (!_isCompact)
             {
                 btn.Padding = new Thickness(10, 6, 40, 6);
@@ -453,6 +481,7 @@ public class SidebarModel : IViewModel, IDisposable
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 4, 0)
                 };
+                DragDrop.SetAllowDrop(optionsButton, true);
                 optionsButton.SetIconControl(AppIconService.CreateImage("context_vertical", 16));
                 optionsButton.Click += (_, e) =>
                 {

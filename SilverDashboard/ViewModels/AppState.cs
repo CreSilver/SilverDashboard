@@ -161,11 +161,16 @@ public class AppState : IDisposable
 
         updatedMetadata.Order = metadata.Order;
         updatedMetadata.FileName = metadata.FileName;
-        if (!DataStore.UpdateNotebookMetadata(updatedMetadata))
-            return false;
-
+        updatedMetadata.FileLength = metadata.FileLength;
+        updatedMetadata.LastWriteUtcTicks = metadata.LastWriteUtcTicks;
+        var previousMetadata = DataStore.CreateMetadataShell(metadata);
         DataStore.CopyMetadata(updatedMetadata, metadata);
-        DataStore.SaveNotebookCatalog(Notebooks);
+        if (!DataStore.SaveNotebookCatalog(Notebooks))
+        {
+            DataStore.CopyMetadata(previousMetadata, metadata);
+            return false;
+        }
+
         NotebooksChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -281,6 +286,23 @@ public class AppState : IDisposable
         SaveNotebookOrderAndCatalog();
     }
 
+    /// @brief Replaces notebook order with the order represented by the supplied identifiers.
+    /// @param orderedIds Notebook identifiers in their desired order.
+    public void SetNotebookOrder(IReadOnlyList<string> orderedIds)
+    {
+        if (orderedIds.Count != Notebooks.Count)
+            return;
+
+        var notebooksById = Notebooks.ToDictionary(notebook => notebook.Id, StringComparer.Ordinal);
+        if (orderedIds.Distinct(StringComparer.Ordinal).Count() != Notebooks.Count ||
+            orderedIds.Any(id => !notebooksById.ContainsKey(id)))
+            return;
+
+        var reordered = orderedIds.Select(id => notebooksById[id]).ToList();
+        Notebooks = reordered;
+        SaveNotebookOrderAndCatalog();
+    }
+
     /// @brief Reassigns notebook order values to match their current list positions.
     private void NormalizeNotebookOrder()
     {
@@ -288,12 +310,10 @@ public class AppState : IDisposable
             Notebooks[i].Order = i;
     }
 
-    /// @brief Persists notebook ordering to notebook files and the catalog cache.
+    /// @brief Persists notebook ordering to the catalog cache without opening notebook files.
     private void SaveNotebookOrderAndCatalog()
     {
         NormalizeNotebookOrder();
-        foreach (var nb in Notebooks)
-            DataStore.UpdateNotebookMetadata(nb);
         DataStore.SaveNotebookCatalog(Notebooks);
         NotebooksChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -308,8 +328,6 @@ public class AppState : IDisposable
 
         Notebooks.Remove(notebook);
         NormalizeNotebookOrder();
-        foreach (var nb in Notebooks)
-            DataStore.UpdateNotebookMetadata(nb);
         DataStore.SaveNotebookCatalog(Notebooks);
         NotebooksChanged?.Invoke(this, EventArgs.Empty);
         return true;
