@@ -42,7 +42,16 @@ public enum NotebookBlockType
 {
     Text,
     Table,
-    Progress
+    Progress,
+    Graph
+}
+
+/// @brief Selects the visualization type of a notebook graph block.
+public enum NotebookGraphType
+{
+    Scatter,
+    Bar,
+    Pie
 }
 
 /// @brief Selects the visual form of a notebook progress indicator.
@@ -71,6 +80,18 @@ public class NotebookBlock
     public List<NotebookTableMerge> TableMerges { get; set; } = new();
     public List<NotebookProgressItem> ProgressItems { get; set; } = new() { new() };
     public NotebookProgressInputMode ProgressInputMode { get; set; }
+    public NotebookGraphType GraphType { get; set; } = NotebookGraphType.Bar;
+    public string GraphTitle { get; set; } = string.Empty;
+    public double GraphMinValue { get; set; }
+    public List<NotebookGraphPoint> GraphPoints { get; set; } = new();
+}
+
+/// @brief Stores a single data entry for a notebook graph block.
+public class NotebookGraphPoint
+{
+    public string Label { get; set; } = string.Empty;
+    public double X { get; set; }
+    public double Y { get; set; }
 }
 
 /// @brief Stores one labeled value and display configuration for notebook progress.

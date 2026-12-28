@@ -91,7 +91,7 @@ public static class Setting
 
     public static readonly IReadOnlyList<string> NotebookIcons = new[]
     {
-        "camera", "controller", "folder", "house", "laptop", "mail", "note", "pencil"
+        "anchor", "camera", "controller", "folder", "gem", "heart", "house", "laptop", "mail", "note", "pencil"
     };
 
     public static string DocumentsRoot { get; } =

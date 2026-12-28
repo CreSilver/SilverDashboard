@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AppLib.Buttons;
 using AppLib.Modals;
+using AppLib.Switches;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -42,14 +43,11 @@ public static class SettingsModalContent
         };
         langCombo.Classes.Add("sd-combo");
 
-        var themeOptions = new List<string> { "System", "Dark", "Light" };
-        var themeCombo = new ComboBox
-        {
-            ItemsSource = themeOptions,
-            SelectedItem = initialData.Theme,
-            MinWidth = 180
-        };
-        themeCombo.Classes.Add("sd-combo");
+        var themeSwitch = new ImageSwich()
+            .AddOption("System", AppIconService.CreateImage("daynight_cycle", 16), "System")
+            .AddOption("Dark", AppIconService.CreateImage("moon", 16), "Dark")
+            .AddOption("Light", AppIconService.CreateImage("sun", 16), "Light");
+        themeSwitch.SelectByValue(initialData.Theme);
 
         var selectedAccentHex = initialData.AccentColor;
         var coloredNotebookIconsCheck = new CheckBox
@@ -68,7 +66,7 @@ public static class SettingsModalContent
         nameInput.HorizontalAlignment = HorizontalAlignment.Center;
         nameInput.TextAlignment = TextAlignment.Center;
         langCombo.HorizontalAlignment = HorizontalAlignment.Center;
-        themeCombo.HorizontalAlignment = HorizontalAlignment.Center;
+        themeSwitch.HorizontalAlignment = HorizontalAlignment.Center;
 
         /// @brief Creates a centered label with the requested typography.
         TextBlock CenteredLabel(string text, double size = 13, FontWeight weight = FontWeight.Normal, bool secondary = false)
@@ -117,7 +115,7 @@ public static class SettingsModalContent
                 {
                     Spacing = 4,
                     HorizontalAlignment = HorizontalAlignment.Center,
-                    Children = { CenteredLabel(state.T("settings_theme"), 13, FontWeight.Medium), themeCombo }
+                    Children = { CenteredLabel(state.T("settings_theme"), 13, FontWeight.Medium), themeSwitch }
                 },
                 new StackPanel
                 {
@@ -141,7 +139,7 @@ public static class SettingsModalContent
             return new SettingData(
                 (nameInput.Text ?? string.Empty).Trim(),
                 langCombo.SelectedItem as string ?? "en",
-                themeCombo.SelectedItem as string ?? "System",
+                themeSwitch.SelectedValue ?? "System",
                 selectedAccentHex,
                 coloredNotebookIconsCheck.IsChecked ?? true);
         }

@@ -420,8 +420,6 @@ public class SidebarModel : IViewModel, IDisposable
 
                 _state.DuplicateNotebook(nb.Metadata);
             });
-            ctx.AddItem(_state.T("ctx_move_up"), () => _state.MoveNotebook(nb.Metadata, -1), isEnabled: idx > 0);
-            ctx.AddItem(_state.T("ctx_move_down"), () => _state.MoveNotebook(nb.Metadata, 1), isEnabled: idx < _state.Notebooks.Count - 1);
             ctx.AddSeparator();
             ctx.AddItem(_state.T("ctx_delete_notebook"), () =>
             {

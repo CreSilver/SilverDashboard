@@ -37,7 +37,15 @@ public sealed class MusicPlayer : Border, IDisposable
     /// @brief Creates a music player control bound to the shared playback service.
     /// @param state Shared application state.
     /// @param framed Whether to draw the standard dashboard box frame and padding around the player.
-    public MusicPlayer(AppState state, bool framed = true)
+    /// @param showTitle Whether to render the widget title header.
+    /// @param manageButtonText Optional label for a header action button.
+    /// @param onManage Optional callback invoked when the header action button is clicked.
+    public MusicPlayer(
+        AppState state,
+        bool framed = true,
+        bool showTitle = true,
+        string? manageButtonText = null,
+        Action? onManage = null)
     {
         _state = state;
         _playback = state.MusicPlayback;
@@ -48,7 +56,6 @@ public sealed class MusicPlayer : Border, IDisposable
         };
         _spinTimer.Tick += OnSpinTick;
 
-        var title = UiHelpers.CreateText(state.T("music_widget_title"), 15, FontWeight.SemiBold);
         _trackTitle = UiHelpers.CreateText(string.Empty, 14, FontWeight.Medium);
         _unavailable = UiHelpers.CreateText(state.T("quickrunner_music_none_found"), 12, secondary: true);
 
@@ -156,9 +163,47 @@ public sealed class MusicPlayer : Border, IDisposable
 
         var panel = new StackPanel
         {
-            Spacing = 8,
-            Children = { title, content }
+            Spacing = 8
         };
+
+        if (showTitle)
+        {
+            var title = UiHelpers.CreateText(state.T("music_widget_title"), 15, FontWeight.SemiBold);
+            if (!string.IsNullOrEmpty(manageButtonText) && onManage != null)
+            {
+                title.VerticalAlignment = VerticalAlignment.Center;
+                DockPanel.SetDock(title, Dock.Left);
+
+                var manageBtn = new StandardButton(manageButtonText)
+                {
+                    Padding = new Thickness(8, 4)
+                };
+                manageBtn.Click += (_, _) => onManage();
+                DockPanel.SetDock(manageBtn, Dock.Right);
+
+                var headerDock = new DockPanel
+                {
+                    LastChildFill = false,
+                    Children = { title, manageBtn }
+                };
+
+                var divider = new Border
+                {
+                    Height = 2,
+                    Margin = new Thickness(0, 2)
+                };
+                divider.Bind(Border.BackgroundProperty, divider.GetResourceObservable("BorderSubtleBrush"));
+
+                panel.Children.Add(headerDock);
+                panel.Children.Add(divider);
+            }
+            else
+            {
+                panel.Children.Add(title);
+            }
+        }
+
+        panel.Children.Add(content);
         Child = panel;
 
         if (framed)

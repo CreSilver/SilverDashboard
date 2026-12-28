@@ -5,6 +5,7 @@ using System.Linq;
 using AppLib.Buttons;
 using AppLib.ContextMenus;
 using AppLib.Modals;
+using AppLib.Switches;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -195,134 +196,125 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         actionsRow.Children.Add(addMusicButton);
         _root.Children.Add(actionsRow);
 
-        var selector = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var appsToggle = new StandardButton(_state.T("quickrunner_all_title"));
-        var musicToggle = new StandardButton(_state.T("quickrunner_all_music"));
-        appsToggle.Opacity = _showMusic ? 0.65 : 1;
-        musicToggle.Opacity = _showMusic ? 1 : 0.65;
-        appsToggle.Click += (_, _) => { _showMusic = false; Rebuild(); };
-        musicToggle.Click += (_, _) => { _showMusic = true; Rebuild(); };
-        selector.Children.Add(appsToggle);
-        selector.Children.Add(musicToggle);
-        _root.Children.Add(selector);
+        var librarySwitch = new BoxSwich()
+            .AddTab(_state.T("quickrunner_all_title"), BuildAppsList())
+            .AddTab(_state.T("quickrunner_all_music"), BuildMusicList());
+        librarySwitch.SelectedIndex = _showMusic ? 1 : 0;
+        librarySwitch.SelectedIndexChanged += (_, index) => _showMusic = index == 1;
+        _root.Children.Add(librarySwitch);
+    }
 
-        if (_showMusic)
-        {
-            BuildMusicList();
-            return;
-        }
-
-        // All applications list
+    /// @brief Builds the list of all configured quick-launch applications.
+    /// @return Control containing the application rows or an empty-state message.
+    private Control BuildAppsList()
+    {
         var listPanel = new StackPanel { Spacing = 8 };
-        listPanel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_all_title"), 15, FontWeight.SemiBold));
 
         if (_state.QuickApps.Count == 0)
         {
             listPanel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_empty"), 13, secondary: true));
+            return listPanel;
         }
-        else
+
+        foreach (var app in _state.QuickApps.ToList())
         {
-            foreach (var app in _state.QuickApps.ToList())
+            var info = new StackPanel
             {
-                var info = new StackPanel
+                Spacing = 2,
+                Children =
                 {
-                    Spacing = 2,
-                    Children =
-                    {
-                        UiHelpers.CreateText(app.Name, 14, FontWeight.SemiBold),
-                        UiHelpers.CreateText(string.IsNullOrEmpty(app.Arguments) ? app.Path : $"{app.Path} {app.Arguments}", 12, secondary: true)
-                    }
-                };
-
-                var runBtn = new AllowButton(_state.T("btn_run"));
-                runBtn.SetIconControl(AppIconService.CreateImage("play", 16));
-                runBtn.Click += (_, _) => _state.LaunchApp(app);
-
-                Button pinBtn;
-                if (app.PinnedSlot.HasValue)
-                {
-                    var cancelPinButton = new CancelButton(string.Empty)
-                    {
-                        Width = 28,
-                        Height = 28,
-                        MinWidth = 28,
-                        Padding = new Thickness(4)
-                    };
-                    cancelPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
-                    pinBtn = cancelPinButton;
+                    UiHelpers.CreateText(app.Name, 14, FontWeight.SemiBold),
+                    UiHelpers.CreateText(string.IsNullOrEmpty(app.Arguments) ? app.Path : $"{app.Path} {app.Arguments}", 12, secondary: true)
                 }
-                else
-                {
-                    var regularPinButton = new OnlyIconButton(string.Empty, _state.T("quickrunner_pin"))
-                    {
-                        Density = SidebarButtonDensity.Compact
-                    };
-                    regularPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
-                    pinBtn = regularPinButton;
-                }
-                ToolTip.SetTip(pinBtn, _state.T(app.PinnedSlot.HasValue ? "quickrunner_unpin" : "quickrunner_pin"));
-                pinBtn.Click += (_, _) =>
-                {
-                    if (app.PinnedSlot.HasValue)
-                    {
-                        app.PinnedSlot = null;
-                        _state.SaveAndNotifyQuickApps();
-                        return;
-                    }
+            };
 
-                    var usedSlots = _state.QuickApps.Where(a => a.PinnedSlot.HasValue).Select(a => a.PinnedSlot!.Value).ToHashSet();
-                    var freeSlot = Enumerable.Range(0, QuickAppItem.MaxPinnedApps).FirstOrDefault(s => !usedSlots.Contains(s), -1);
-                    if (freeSlot == -1)
-                    {
-                        ErrorHandler.ShowError("PIN_LIMIT");
-                        return;
-                    }
+            var runBtn = new AllowButton(_state.T("btn_run"));
+            runBtn.SetIconControl(AppIconService.CreateImage("play", 16));
+            runBtn.Click += (_, _) => _state.LaunchApp(app);
 
-                    app.PinnedSlot = freeSlot;
-                    _state.SaveAndNotifyQuickApps();
+            Button pinBtn;
+            if (app.PinnedSlot.HasValue)
+            {
+                var cancelPinButton = new CancelButton(string.Empty)
+                {
+                    Width = 28,
+                    Height = 28,
+                    MinWidth = 28,
+                    Padding = new Thickness(4)
                 };
-
-                var optionsBtn = new OnlyIconButton(string.Empty, _state.T("quickrunner_app_options"))
+                cancelPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                pinBtn = cancelPinButton;
+            }
+            else
+            {
+                var regularPinButton = new OnlyIconButton(string.Empty, _state.T("quickrunner_pin"))
                 {
                     Density = SidebarButtonDensity.Compact
                 };
-                optionsBtn.SetIconControl(AppIconService.CreateImage("context_horizontal", 16));
-                var optionsMenu = new MenuContext();
-                optionsMenu
-                    .AddItem(_state.T("btn_edit"), () => ShowCreateAppModal(app))
-                    .AddSeparator()
-                    .AddItem(_state.T("btn_delete"), () => ShowDeleteAppConfirmation(app), isDestructive: true);
-                optionsBtn.Click += (_, _) => optionsMenu.ShowAt(optionsBtn);
-
-                var actions = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 6,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = { runBtn, pinBtn, optionsBtn }
-                };
-
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
-                var details = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
-                Grid.SetColumn(info, 1);
-                details.Children.Add(UiHelpers.CreateAppIcon(app.IconData, 36, _renderedIconBitmaps, useGenericSvgFallback: true));
-                details.Children.Add(info);
-                Grid.SetColumn(details, 0);
-                Grid.SetColumn(actions, 1);
-                row.Children.Add(details);
-                row.Children.Add(actions);
-
-                listPanel.Children.Add(UiHelpers.CreateBox(row, 10));
+                regularPinButton.SetIconControl(AppIconService.CreateImage("pin", 16));
+                pinBtn = regularPinButton;
             }
+            ToolTip.SetTip(pinBtn, _state.T(app.PinnedSlot.HasValue ? "quickrunner_unpin" : "quickrunner_pin"));
+            pinBtn.Click += (_, _) =>
+            {
+                if (app.PinnedSlot.HasValue)
+                {
+                    app.PinnedSlot = null;
+                    _state.SaveAndNotifyQuickApps();
+                    return;
+                }
+
+                var usedSlots = _state.QuickApps.Where(a => a.PinnedSlot.HasValue).Select(a => a.PinnedSlot!.Value).ToHashSet();
+                var freeSlot = Enumerable.Range(0, QuickAppItem.MaxPinnedApps).FirstOrDefault(s => !usedSlots.Contains(s), -1);
+                if (freeSlot == -1)
+                {
+                    ErrorHandler.ShowError("PIN_LIMIT");
+                    return;
+                }
+
+                app.PinnedSlot = freeSlot;
+                _state.SaveAndNotifyQuickApps();
+            };
+
+            var optionsBtn = new OnlyIconButton(string.Empty, _state.T("quickrunner_app_options"))
+            {
+                Density = SidebarButtonDensity.Compact
+            };
+            optionsBtn.SetIconControl(AppIconService.CreateImage("context_horizontal", 16));
+            var optionsMenu = new MenuContext();
+            optionsMenu
+                .AddItem(_state.T("btn_edit"), () => ShowCreateAppModal(app))
+                .AddSeparator()
+                .AddItem(_state.T("btn_delete"), () => ShowDeleteAppConfirmation(app), isDestructive: true);
+            optionsBtn.Click += (_, _) => optionsMenu.ShowAt(optionsBtn);
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { runBtn, pinBtn, optionsBtn }
+            };
+
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
+            var details = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
+            Grid.SetColumn(info, 1);
+            details.Children.Add(UiHelpers.CreateAppIcon(app.IconData, 36, _renderedIconBitmaps, useGenericSvgFallback: true));
+            details.Children.Add(info);
+            Grid.SetColumn(details, 0);
+            Grid.SetColumn(actions, 1);
+            row.Children.Add(details);
+            row.Children.Add(actions);
+
+            listPanel.Children.Add(UiHelpers.CreateBox(row, 10));
         }
 
-        _root.Children.Add(listPanel);
+        return listPanel;
     }
 
-    private void BuildMusicList()
+    private Control BuildMusicList()
     {
         var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_all_music"), 15, FontWeight.SemiBold));
         if (_state.MusicPins.Count == 0)
             panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_music_library_empty"), 13, secondary: true));
         else
@@ -340,9 +332,22 @@ public class QuickRunner : IWorkspaceContent, IDisposable
                     }
                 };
                 var details = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 10 };
-                var musicGlyph = UiHelpers.CreateText("♫", 27, FontWeight.SemiBold);
-                musicGlyph.VerticalAlignment = VerticalAlignment.Center;
-                details.Children.Add(musicGlyph);
+                var musicIcon = AppIconService.CreateImage("note", 28);
+                void ApplyMusicIconTint()
+                {
+                    if (Application.Current?.TryGetResource(
+                            "TextPrimaryBrush",
+                            musicIcon.ActualThemeVariant,
+                            out var resource) == true &&
+                        resource is SolidColorBrush brush)
+                    {
+                        musicIcon.SetIconTint(brush);
+                    }
+                }
+                musicIcon.ActualThemeVariantChanged += (_, _) => ApplyMusicIconTint();
+                musicIcon.AttachedToVisualTree += (_, _) => ApplyMusicIconTint();
+                ApplyMusicIconTint();
+                details.Children.Add(musicIcon);
                 Grid.SetColumn(info, 1);
                 details.Children.Add(info);
 
@@ -407,7 +412,7 @@ public class QuickRunner : IWorkspaceContent, IDisposable
                 panel.Children.Add(UiHelpers.CreateBox(row, 10));
             }
         }
-        _root.Children.Add(panel);
+        return panel;
     }
 
     private void ShowDeleteMusicConfirmation(MusicPinItem item)
@@ -470,14 +475,14 @@ public class QuickRunner : IWorkspaceContent, IDisposable
     private Border BuildPinnedMusicWidget()
     {
         var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_pinned_music_title"), 15, FontWeight.SemiBold));
         if (!_state.MusicPins.Any(item => item.IsPinned))
         {
-            panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_pinned_music_title"), 15, FontWeight.SemiBold));
             panel.Children.Add(UiHelpers.CreateText(_state.T("quickrunner_music_none_pinned"), 12, secondary: true));
         }
         else
         {
-            var playerWidget = new MusicPlayer(_state, framed: false);
+            var playerWidget = new MusicPlayer(_state, framed: false, showTitle: false);
             _musicWidgets.Add(playerWidget);
             panel.Children.Add(playerWidget);
         }

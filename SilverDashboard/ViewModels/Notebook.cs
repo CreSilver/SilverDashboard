@@ -289,7 +289,8 @@ public class Notebook : IWorkspaceContent, IDisposable
         addWidgetMenu
             .AddItem(_state.T("notebook_add_text"), AddTextBlock)
             .AddItem(_state.T("notebook_add_table"), AddTableBlock)
-            .AddItem(_state.T("notebook_add_progress"), AddProgressBlock);
+            .AddItem(_state.T("notebook_add_progress"), AddProgressBlock)
+            .AddItem(_state.T("notebook_add_graph"), AddGraphBlock);
         addWidgetBtn.Click += (_, _) => addWidgetMenu.ShowAt(addWidgetBtn);
 
         var toolbar = new DockPanel { LastChildFill = false };
@@ -315,6 +316,7 @@ public class Notebook : IWorkspaceContent, IDisposable
             {
                 NotebookBlockType.Text => BuildTextBlockContent(block),
                 NotebookBlockType.Progress => BuildProgressBlockContent(block),
+                NotebookBlockType.Graph => BuildGraphBlockContent(block),
                 _ => BuildTableBlockContent(block)
             };
 
@@ -365,6 +367,25 @@ public class Notebook : IWorkspaceContent, IDisposable
         Rebuild();
     }
 
+    /// @brief Appends a graph block with starter sample data points.
+    private void AddGraphBlock()
+    {
+        Data.Blocks.Add(new NotebookBlock
+        {
+            Type = NotebookBlockType.Graph,
+            GraphType = NotebookGraphType.Bar,
+            GraphMinValue = 0,
+            GraphPoints = new List<NotebookGraphPoint>
+            {
+                new() { Label = "A", X = 1, Y = 15 },
+                new() { Label = "B", X = 2, Y = 30 },
+                new() { Label = "C", X = 3, Y = 22 }
+            }
+        });
+        SaveImmediately();
+        Rebuild();
+    }
+
     /// @brief Wraps block content with its card, drag handle, and ordering controls.
     private Border WrapWithReorderChrome(NotebookBlock block, Control inner)
     {
@@ -381,7 +402,7 @@ public class Notebook : IWorkspaceContent, IDisposable
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        if (block.Type is NotebookBlockType.Table or NotebookBlockType.Progress)
+        if (block.Type is NotebookBlockType.Table or NotebookBlockType.Progress or NotebookBlockType.Graph)
         {
             var isEditing = block.Type == NotebookBlockType.Table &&
                             _editingTableBlocks.Contains(block.Id);
@@ -428,8 +449,31 @@ public class Notebook : IWorkspaceContent, IDisposable
                 if (block.Type == NotebookBlockType.Table)
                 {
                     if (!_editingTableBlocks.Add(block.Id))
+                    {
                         _editingTableBlocks.Remove(block.Id);
+                        _tableSelections.Remove(block.Id);
+                        if (_activeTextCell?.BlockId == block.Id)
+                            _activeTextCell = null;
+                    }
                     Rebuild();
+                    return;
+                }
+
+                if (block.Type == NotebookBlockType.Graph)
+                {
+                    var graphModal = NotebookGraphEditModalContent.Create(
+                        _state,
+                        block,
+                        (title, graphType, minValue, points) =>
+                        {
+                            block.GraphTitle = title;
+                            block.GraphType = graphType;
+                            block.GraphMinValue = minValue;
+                            block.GraphPoints = points;
+                            SaveImmediately();
+                            Rebuild();
+                        });
+                    _showSmallModal(graphModal);
                     return;
                 }
 
@@ -544,6 +588,39 @@ public class Notebook : IWorkspaceContent, IDisposable
     }
 
     /// @brief Builds progress indicators and editing controls for a progress block.
+    /// @brief Builds the rendered chart view for a notebook graph block.
+    /// @param block Graph block containing chart type, minimum value, and data points.
+    /// @return Control displaying the graph or an empty-state hint.
+    private Control BuildGraphBlockContent(NotebookBlock block)
+    {
+        var panel = new StackPanel
+        {
+            Spacing = 8
+        };
+
+        if (!string.IsNullOrWhiteSpace(block.GraphTitle))
+            panel.Children.Add(UiHelpers.CreateText(block.GraphTitle, 15, FontWeight.SemiBold));
+
+        if (block.GraphPoints == null || block.GraphPoints.Count == 0 ||
+            (block.GraphType == NotebookGraphType.Pie && block.GraphPoints.All(p => p.Y <= 0)))
+        {
+            panel.Children.Add(UiHelpers.CreateText(_state.T("notebook_graph_empty"), 13, secondary: true));
+            return panel;
+        }
+
+        var canvas = new NotebookGraphCanvas
+        {
+            GraphType = block.GraphType,
+            MinValue = block.GraphMinValue,
+            Points = block.GraphPoints,
+            AccentBrush = AccentBorderBrush,
+            Height = block.GraphType == NotebookGraphType.Pie ? 210 : 230,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        panel.Children.Add(canvas);
+        return panel;
+    }
+
     private Control BuildProgressBlockContent(NotebookBlock block)
     {
         block.ProgressItems ??= new List<NotebookProgressItem>();
@@ -1110,27 +1187,27 @@ public class Notebook : IWorkspaceContent, IDisposable
                     InputElement.PointerPressedEvent,
                     (_, e) =>
                     {
+                        if (!isEditing)
+                            return;
+
                         SelectTableCells(
                             block,
                             position,
                             e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-                        if (isEditing)
+                        _activeTextCell = cellAddress;
+                        textView.IsVisible = false;
+                        cellInput.IsVisible = true;
+                        cellInput.Focus();
+                        if (_tableTextSelections.TryGetValue(cellAddress, out var selection))
                         {
-                            _activeTextCell = cellAddress;
-                            textView.IsVisible = false;
-                            cellInput.IsVisible = true;
-                            cellInput.Focus();
-                            if (_tableTextSelections.TryGetValue(cellAddress, out var selection))
-                            {
-                                cellInput.SelectionStart = selection.Start;
-                                cellInput.SelectionEnd = selection.End;
-                            }
-                            else
-                            {
-                                cellInput.CaretIndex = cellInput.Text?.Length ?? 0;
-                            }
-                            e.Handled = true;
+                            cellInput.SelectionStart = selection.Start;
+                            cellInput.SelectionEnd = selection.End;
                         }
+                        else
+                        {
+                            cellInput.CaretIndex = cellInput.Text?.Length ?? 0;
+                        }
+                        e.Handled = true;
                     },
                     RoutingStrategies.Bubble,
                     handledEventsToo: true);
@@ -1820,7 +1897,9 @@ public class Notebook : IWorkspaceContent, IDisposable
                 .ThenBy(cell => cell.Column)
                 .FirstOrDefault();
             var style = GetTableCellStyle(block, stylePosition.Row, stylePosition.Column);
-            var isSelected = selection != null && coveredPositions.Any(selection.Contains);
+            var isSelected = _editingTableBlocks.Contains(block.Id) &&
+                             selection != null &&
+                             coveredPositions.Any(selection.Contains);
 
             if (isSelected)
             {

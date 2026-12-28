@@ -231,7 +231,12 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         var rightColumn = new StackPanel { Spacing = 14 };
         if (_state.MusicPins.Any(item => item.IsPinned))
         {
-            var musicWidget = new MusicPlayer(_state);
+            var musicWidget = new MusicPlayer(
+                _state,
+                framed: true,
+                showTitle: true,
+                manageButtonText: _state.T("quickrunner_open_full"),
+                onManage: () => _state.NavigateTo("quick_runner"));
             _musicWidgets.Add(musicWidget);
             rightColumn.Children.Add(musicWidget);
         }
