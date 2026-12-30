@@ -14,12 +14,19 @@ namespace SilverDashboard.ViewModels;
 /// @brief Holds shared application data and coordinates persistence, navigation, and notifications.
 public class AppState : IDisposable
 {
+    private Task? _quickAppsLoadTask;
+    private Task? _musicPinsLoadTask;
+    private Task? _todosLoadTask;
+
     public Localization Localization { get; }
     public List<QuickAppItem> QuickApps { get; private set; }
     public List<MusicPinItem> MusicPins { get; private set; }
     public MusicPlaybackService MusicPlayback { get; }
     public List<TodoItem> Todos { get; private set; }
     public List<NotebookData> Notebooks { get; private set; }
+    public bool QuickAppsLoaded { get; private set; }
+    public bool MusicPinsLoaded { get; private set; }
+    public bool TodosLoaded { get; private set; }
     public bool NotebookCatalogLoaded { get; private set; }
 
     public event EventHandler? QuickAppsChanged;
@@ -33,18 +40,10 @@ public class AppState : IDisposable
     public AppState(Localization localization)
     {
         Localization = localization;
-        QuickApps = DataStore.LoadQuickApps();
-        MusicPins = DataStore.LoadMusicPins();
-        var existingPinnedMusic = MusicPins.Where(item => item.IsPinned).ToList();
-        if (existingPinnedMusic.Count > 1)
-        {
-            foreach (var item in existingPinnedMusic.Skip(1))
-                item.IsPinned = false;
-            DataStore.SaveMusicPins(MusicPins);
-        }
+        QuickApps = new List<QuickAppItem>();
+        MusicPins = new List<MusicPinItem>();
         MusicPlayback = new MusicPlaybackService();
-        _ = MusicPlayback.SetSourcesAsync(MusicPins);
-        Todos = DataStore.LoadTodos();
+        Todos = new List<TodoItem>();
         Notebooks = new List<NotebookData>();
     }
 
@@ -54,6 +53,86 @@ public class AppState : IDisposable
     public string T(string code) => Localization.GetPhrase(code);
 
     public void Dispose() => MusicPlayback.Dispose();
+
+    /// @brief Lazily loads tasks, pinned apps, and music pins off the UI thread.
+    public Task InitializeDashboardDataAsync() =>
+        Task.WhenAll(
+            EnsureQuickAppsLoadedAsync(),
+            EnsureMusicPinsLoadedAsync(),
+            EnsureTodosLoadedAsync());
+
+    /// @brief Lazily loads quick-launch applications once off the UI thread.
+    public Task EnsureQuickAppsLoadedAsync()
+    {
+        if (QuickAppsLoaded)
+            return Task.CompletedTask;
+
+        return _quickAppsLoadTask ??= LoadQuickAppsCoreAsync();
+    }
+
+    /// @brief Lazily loads pinned music sources once off the UI thread and initializes playback sources.
+    public Task EnsureMusicPinsLoadedAsync()
+    {
+        if (MusicPinsLoaded)
+            return Task.CompletedTask;
+
+        return _musicPinsLoadTask ??= LoadMusicPinsCoreAsync();
+    }
+
+    /// @brief Lazily loads to-do items once off the UI thread.
+    public Task EnsureTodosLoadedAsync()
+    {
+        if (TodosLoaded)
+            return Task.CompletedTask;
+
+        return _todosLoadTask ??= LoadTodosCoreAsync();
+    }
+
+    private async Task LoadQuickAppsCoreAsync()
+    {
+        var loaded = await Task.Run(DataStore.LoadQuickApps).ConfigureAwait(false);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            QuickApps = loaded;
+            QuickAppsLoaded = true;
+            QuickAppsChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private async Task LoadMusicPinsCoreAsync()
+    {
+        var loaded = await Task.Run(() =>
+        {
+            var pins = DataStore.LoadMusicPins();
+            var existingPinnedMusic = pins.Where(item => item.IsPinned).ToList();
+            if (existingPinnedMusic.Count > 1)
+            {
+                foreach (var item in existingPinnedMusic.Skip(1))
+                    item.IsPinned = false;
+                DataStore.SaveMusicPins(pins);
+            }
+            return pins;
+        }).ConfigureAwait(false);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            MusicPins = loaded;
+            MusicPinsLoaded = true;
+            _ = MusicPlayback.SetSourcesAsync(MusicPins);
+            MusicPinsChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private async Task LoadTodosCoreAsync()
+    {
+        var loaded = await Task.Run(DataStore.LoadTodos).ConfigureAwait(false);
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            Todos = loaded;
+            TodosLoaded = true;
+            TodosChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
 
     /// @brief Loads the notebook catalog off the UI thread and publishes it on the UI thread.
     public async Task InitializeNotebookCatalogAsync()

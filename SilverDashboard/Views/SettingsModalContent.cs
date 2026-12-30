@@ -221,6 +221,18 @@ public static class SettingsModalContent
             }
         };
 
+        var importDashBtn = new StandardButton(state.T("settings_import_dash"));
+        importDashBtn.Click += async (_, _) =>
+        {
+            var topLevel = TopLevel.GetTopLevel(importDashBtn);
+            var imported = await BackupService.ImportNotebookAsync(state, topLevel);
+            if (imported != null)
+            {
+                modal?.Close();
+                onNotice(string.Format(state.T("backup_import_success"), imported.Name));
+            }
+        };
+
         var configurationSection = UiHelpers.CreateBox(new StackPanel
         {
             Spacing = 10,
@@ -228,6 +240,7 @@ public static class SettingsModalContent
             Children =
             {
                 CenteredLabel(state.T("settings_configuration"), 16, FontWeight.SemiBold),
+                importDashBtn,
                 restartConfigurationBtn
             }
         }, 18);

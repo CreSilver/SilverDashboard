@@ -231,7 +231,9 @@ public partial class MainWindow : Window
     {
         Opened -= OnWindowOpened;
         _idleCleanupTimer.Start();
-        await _state.InitializeNotebookCatalogAsync();
+        await Task.WhenAll(
+            _state.InitializeNotebookCatalogAsync(),
+            _state.InitializeDashboardDataAsync());
     }
 
     /// @brief Restarts the idle cleanup timer when the window activates.

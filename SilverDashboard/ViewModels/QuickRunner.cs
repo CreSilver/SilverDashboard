@@ -29,6 +29,7 @@ public class QuickRunner : IWorkspaceContent, IDisposable
     private readonly List<IDisposable> _renderedIconBitmaps = new();
     private readonly List<MusicPlayer> _musicWidgets = new();
     private bool _disposed;
+    private bool _isActive;
     private bool _showMusic;
 
     public string Id => "quick_runner";
@@ -61,8 +62,6 @@ public class QuickRunner : IWorkspaceContent, IDisposable
         _state.QuickAppsChanged += OnDataChanged;
         _state.MusicPinsChanged += OnDataChanged;
         Setting.AccentColorChanged += OnDataChanged;
-
-        Rebuild();
     }
 
     /// @brief Gets the scrollable quick-runner view.
@@ -72,8 +71,27 @@ public class QuickRunner : IWorkspaceContent, IDisposable
     /// @brief Rebuilds the view when the workspace activates this content.
     public void OnActivated()
     {
-        if (!_disposed)
-            Rebuild();
+        if (_disposed)
+            return;
+
+        _isActive = true;
+        _ = _state.EnsureQuickAppsLoadedAsync();
+        _ = _state.EnsureMusicPinsLoadedAsync();
+        Rebuild();
+    }
+
+    /// @brief Releases rendered bitmaps and music player widgets when leaving this view.
+    public bool OnDeactivated()
+    {
+        if (_disposed || !_isActive)
+            return true;
+
+        _isActive = false;
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
+        _root.Children.Clear();
+        DisposeRenderedIconBitmaps();
+        return true;
     }
 
     /// @brief Unsubscribes notifications and disposes generated icons and controls.
@@ -802,7 +820,11 @@ public class QuickRunner : IWorkspaceContent, IDisposable
     }
 
     /// @brief Rebuilds the view after application or accent data changes.
-    private void OnDataChanged(object? sender, EventArgs e) => Rebuild();
+    private void OnDataChanged(object? sender, EventArgs e)
+    {
+        if (_isActive)
+            Rebuild();
+    }
 
     /// @brief Disposes and removes all rendered icon bitmaps owned by this view.
     private void DisposeRenderedIconBitmaps()

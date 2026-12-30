@@ -28,8 +28,10 @@ public class TodoDash : IWorkspaceContent, IDisposable
     private readonly Action<SmallModal> _showModal;
     private readonly Grid _root;
     private readonly List<DragDropSource> _dragSources = new();
+    private readonly List<DragDropAutoScroll> _autoScrollers = new();
     private readonly Dictionary<string, Border> _todoCards = new();
     private readonly Dictionary<bool, StackPanel> _todoLists = new();
+    private bool _isActive;
     private bool _disposed;
 
     public string Id => "todo_dash";
@@ -58,8 +60,6 @@ public class TodoDash : IWorkspaceContent, IDisposable
 
         _state.TodosChanged += OnDataChanged;
         Setting.AccentColorChanged += OnDataChanged;
-
-        Rebuild();
     }
 
     /// @brief Gets the root control for the task dashboard.
@@ -69,8 +69,26 @@ public class TodoDash : IWorkspaceContent, IDisposable
     /// @brief Rebuilds the task lists when the workspace activates this view.
     public void OnActivated()
     {
-        if (!_disposed)
-            Rebuild();
+        if (_disposed)
+            return;
+
+        _isActive = true;
+        _ = _state.EnsureTodosLoadedAsync();
+        Rebuild();
+    }
+
+    /// @brief Releases task cards and drag registrations when leaving this view.
+    public bool OnDeactivated()
+    {
+        if (_disposed || !_isActive)
+            return true;
+
+        _isActive = false;
+        DisposeDragSources();
+        _todoCards.Clear();
+        _todoLists.Clear();
+        _root.Children.Clear();
+        return true;
     }
 
     /// @brief Unsubscribes events, removes drag registrations, and releases visual state.
@@ -197,6 +215,7 @@ public class TodoDash : IWorkspaceContent, IDisposable
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             AllowAutoHide = false
         };
+        _autoScrollers.Add(DragDropAutoScroll.Attach(scroll, DragDataKey + ":"));
 
         var colGrid = new Grid
         {
@@ -248,7 +267,8 @@ public class TodoDash : IWorkspaceContent, IDisposable
         var check = new CheckBox
         {
             IsChecked = todo.IsCompleted,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand)
         };
         check.IsCheckedChanged += (_, _) =>
         {
@@ -483,7 +503,11 @@ public class TodoDash : IWorkspaceContent, IDisposable
     }
 
     /// @brief Rebuilds task views after task data changes.
-    private void OnDataChanged(object? sender, EventArgs e) => Rebuild();
+    private void OnDataChanged(object? sender, EventArgs e)
+    {
+        if (_isActive)
+            Rebuild();
+    }
 
     /// @brief Disposes all drag registrations owned by the task cards.
     private void DisposeDragSources()
@@ -491,5 +515,8 @@ public class TodoDash : IWorkspaceContent, IDisposable
         foreach (var dragSource in _dragSources)
             dragSource.Dispose();
         _dragSources.Clear();
+        foreach (var autoScroller in _autoScrollers)
+            autoScroller.Dispose();
+        _autoScrollers.Clear();
     }
 }

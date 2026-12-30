@@ -55,6 +55,7 @@ public class Notebook : IWorkspaceContent, IDisposable
 
     private readonly AppState _state;
     private readonly DragDropPreview _dragDropPreview;
+    private readonly DragDropAutoScroll _dragDropAutoScroll;
     private readonly Action<SmallModal> _showSmallModal;
     private readonly ScrollViewer _scrollView;
     private readonly StackPanel _root;
@@ -113,10 +114,32 @@ public class Notebook : IWorkspaceContent, IDisposable
         _scrollView = new ScrollViewer
         {
             Content = _root,
+            Background = Brushes.Transparent,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             AllowAutoHide = false
         };
+
+        DragDrop.SetAllowDrop(_scrollView, true);
+        _scrollView.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            var payload = e.DataTransfer.TryGetValue(DataFormat.Text);
+            if (payload?.StartsWith(BlockDragKey + ":", StringComparison.Ordinal) == true)
+            {
+                e.DragEffects = DragDropEffects.Move;
+                e.Handled = true;
+            }
+        });
+        _scrollView.AddHandler(DragDrop.DropEvent, (_, e) =>
+        {
+            var payload = e.DataTransfer.TryGetValue(DataFormat.Text);
+            if (payload?.StartsWith(BlockDragKey + ":", StringComparison.Ordinal) == true)
+            {
+                CommitPreviewedBlockOrder();
+                e.Handled = true;
+            }
+        });
+        _dragDropAutoScroll = DragDropAutoScroll.Attach(_scrollView, BlockDragKey + ":");
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += OnSaveTimerTick;
@@ -195,6 +218,7 @@ public class Notebook : IWorkspaceContent, IDisposable
         _disposed = true;
         _saveTimer.Stop();
         _saveTimer.Tick -= OnSaveTimerTick;
+        _dragDropAutoScroll.Dispose();
         DisposeDragSources();
         _blockCards.Clear();
         _editingTableBlocks.Clear();
@@ -211,7 +235,10 @@ public class Notebook : IWorkspaceContent, IDisposable
     private void ReorderBlock(string sourceId, string targetId, bool insertAfter)
     {
         if (sourceId == targetId)
+        {
+            CommitPreviewedBlockOrder();
             return;
+        }
 
         var sourceIdx = Data.Blocks.FindIndex(b => b.Id == sourceId);
         var targetIdx = Data.Blocks.FindIndex(b => b.Id == targetId);
@@ -222,6 +249,48 @@ public class Notebook : IWorkspaceContent, IDisposable
         Data.Blocks.RemoveAt(sourceIdx);
         targetIdx = Data.Blocks.FindIndex(b => b.Id == targetId);
         Data.Blocks.Insert(targetIdx + (insertAfter ? 1 : 0), item);
+        SaveImmediately();
+        Rebuild();
+    }
+
+    /// @brief Persists the block order currently previewed in the view when dropped outside a target card.
+    private void CommitPreviewedBlockOrder()
+    {
+        if (Data.Blocks.Count <= 1)
+            return;
+
+        var cardToBlock = new Dictionary<Control, NotebookBlock>(_blockCards.Count);
+        foreach (var block in Data.Blocks)
+        {
+            if (_blockCards.TryGetValue(block.Id, out var card))
+                cardToBlock[card] = block;
+        }
+
+        var reordered = new List<NotebookBlock>(Data.Blocks.Count);
+        foreach (var child in _root.Children)
+        {
+            if (cardToBlock.TryGetValue(child, out var block))
+                reordered.Add(block);
+        }
+
+        if (reordered.Count != Data.Blocks.Count)
+            return;
+
+        var changed = false;
+        for (var i = 0; i < reordered.Count; i++)
+        {
+            if (!ReferenceEquals(Data.Blocks[i], reordered[i]))
+            {
+                changed = true;
+                break;
+            }
+        }
+
+        if (!changed)
+            return;
+
+        Data.Blocks.Clear();
+        Data.Blocks.AddRange(reordered);
         SaveImmediately();
         Rebuild();
     }

@@ -78,6 +78,7 @@ public class LaunchDash : IWorkspaceContent, IDisposable
     private NumericUpDown? _minInput;
     private NumericUpDown? _secInput;
     private readonly List<Button> _timerAdjustButtons = new();
+    private bool _isActive;
     private bool _disposed;
 
     public string Id => "launch_dash";
@@ -122,8 +123,6 @@ public class LaunchDash : IWorkspaceContent, IDisposable
         _state.MusicPinsChanged += OnDashboardDataChanged;
         Setting.SettingsSaved += OnDashboardDataChanged;
         Setting.AccentColorChanged += OnDashboardDataChanged;
-
-        Rebuild();
     }
 
     /// @brief Gets the scrollable dashboard view.
@@ -133,8 +132,36 @@ public class LaunchDash : IWorkspaceContent, IDisposable
     /// @brief Rebuilds dashboard content when the workspace activates this view.
     public void OnActivated()
     {
-        if (!_disposed)
-            Rebuild();
+        if (_disposed)
+            return;
+
+        _isActive = true;
+        if (!_clockTimer.IsEnabled)
+            _clockTimer.Start();
+        _ = _state.InitializeDashboardDataAsync();
+        Rebuild();
+    }
+
+    /// @brief Releases visual trees, bitmaps, and music widgets while keeping active timers running.
+    public bool OnDeactivated()
+    {
+        if (_disposed || !_isActive)
+            return true;
+
+        _isActive = false;
+        _clockTimer.Stop();
+        foreach (var widget in _musicWidgets) widget.Dispose();
+        _musicWidgets.Clear();
+        _root.Children.Clear();
+        DisposeRenderedIconBitmaps();
+        _clockText = null;
+        _dateText = null;
+        _stopwatchDisplay = null;
+        _hourInput = null;
+        _minInput = null;
+        _secInput = null;
+        _timerAdjustButtons.Clear();
+        return true;
     }
 
     /// @brief Stops timers, unsubscribes events, and releases generated visual resources.
@@ -615,7 +642,11 @@ public class LaunchDash : IWorkspaceContent, IDisposable
     private void OnCountdownTimerTick(object? sender, EventArgs e) => OnCountdownTick();
 
     /// @brief Rebuilds the dashboard after task, application, or settings data changes.
-    private void OnDashboardDataChanged(object? sender, EventArgs e) => Rebuild();
+    private void OnDashboardDataChanged(object? sender, EventArgs e)
+    {
+        if (_isActive)
+            Rebuild();
+    }
 
     /// @brief Disposes and removes all cached icon bitmaps owned by this view.
     private void DisposeRenderedIconBitmaps()

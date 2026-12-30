@@ -36,31 +36,33 @@ public sealed class MusicPlaybackService : IDisposable
     public TimeSpan Duration { get; private set; }
     public bool ShuffleEnabled => _shuffle;
 
-    public MusicPlaybackService() { _timer.Tick += OnTimerTick; _timer.Start(); }
+    public MusicPlaybackService() { _timer.Tick += OnTimerTick; }
 
     public async Task SetSourcesAsync(IEnumerable<MusicPinItem> sources)
     {
         var snapshot = sources.Where(source => source.IsPinned).ToList();
-        var found = await Task.Run(() =>
-        {
-            var tracks = new List<string>();
-            foreach (var item in snapshot)
+        var found = snapshot.Count == 0
+            ? new List<string>()
+            : await Task.Run(() =>
             {
-                try
+                var tracks = new List<string>();
+                foreach (var item in snapshot)
                 {
-                    if (item.IsFolder && Directory.Exists(item.Path))
-                        tracks.AddRange(Directory.EnumerateFiles(item.Path, "*", SearchOption.AllDirectories)
-                            .Where(IsAudioFile).OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
-                    else if (File.Exists(item.Path) && IsAudioFile(item.Path))
-                        tracks.Add(item.Path);
+                    try
+                    {
+                        if (item.IsFolder && Directory.Exists(item.Path))
+                            tracks.AddRange(Directory.EnumerateFiles(item.Path, "*", SearchOption.AllDirectories)
+                                .Where(IsAudioFile).OrderBy(path => path, StringComparer.OrdinalIgnoreCase));
+                        else if (File.Exists(item.Path) && IsAudioFile(item.Path))
+                            tracks.Add(item.Path);
+                    }
+                    catch (Exception ex)
+                    {
+                        ErrorHandlerReport("AUDIO_LOAD", ex.Message, item.Path);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    ErrorHandlerReport("AUDIO_LOAD", ex.Message, item.Path);
-                }
-            }
-            return tracks.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        });
+                return tracks.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            });
 
         await _gate.WaitAsync();
         try
@@ -76,6 +78,7 @@ public sealed class MusicPlaybackService : IDisposable
                 {
                     var player = _player;
                     _player = null;
+                    _timer.Stop();
                     IsPlaying = false;
                     Position = Duration = TimeSpan.Zero;
                     await Task.Run(player.Dispose);
@@ -108,6 +111,7 @@ public sealed class MusicPlaybackService : IDisposable
                 await Task.Run(player.Play);
                 IsPlaying = true;
                 _wasPlaying = true;
+                _timer.Start();
             }
         }
         finally { _gate.Release(); }
@@ -122,6 +126,7 @@ public sealed class MusicPlaybackService : IDisposable
             _userPaused = true;
             _wasPlaying = false;
             IsPlaying = false;
+            _timer.Stop();
             if (_player is { } player) await Task.Run(player.Pause);
         }
         finally { _gate.Release(); }
@@ -160,6 +165,7 @@ public sealed class MusicPlaybackService : IDisposable
 
                 var player = _player;
                 _player = null;
+                _timer.Stop();
                 _userPaused = false;
                 _wasPlaying = false;
                 IsPlaying = false;

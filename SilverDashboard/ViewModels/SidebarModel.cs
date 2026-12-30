@@ -226,6 +226,7 @@ public class SidebarModel : IViewModel, IDisposable
         _todoDash.Dispose();
         _primaryButtons.Clear();
         _notebookButtons.Clear();
+        _notebookRows.Clear();
         _primarySection.Children.Clear();
         _notebookSection.Children.Clear();
         _container.Child = null;
@@ -337,27 +338,23 @@ public class SidebarModel : IViewModel, IDisposable
         for (var i = 0; i < _state.Notebooks.Count; i++)
         {
             var data = _state.Notebooks[i];
-            var idx = i;
             validIds.Add(data.Id);
-            if (!_notebooks.TryGetValue(data.Id, out var nb))
-            {
-                nb = new Notebook(_state, data, _dragDropPreview, _showSmallModal);
-                _notebooks[data.Id] = nb;
-            }
+            var icon = NotebookIconService.NormalizeIconName(data.Icon);
+            var accentBrush = UiHelpers.ParseBrush(data.ColorHex);
 
-            var btn = new IconTextButton(nb.Icon, nb.Title)
+            var btn = new IconTextButton(icon, data.Name)
             {
-                AccentBorderBrush = nb.AccentBorderBrush,
+                AccentBorderBrush = accentBrush,
                 AlwaysShowAccentBorder = false,
                 IsCompactMode = _isCompact,
-                Tag = nb.Id
+                Tag = data.Id
             };
             btn.SetIconControl(new Avalonia.Controls.Image
             {
-                Source = NotebookIconService.GetBitmap(nb.Icon),
+                Source = NotebookIconService.GetBitmap(icon),
                 Stretch = Stretch.Uniform
             });
-            btn.Click += (_, _) => SelectContent(nb);
+            btn.Click += (_, _) => SelectContent(GetOrCreateNotebook(data));
 
             var notebookRow = new Grid
             {
@@ -372,7 +369,7 @@ public class SidebarModel : IViewModel, IDisposable
                     var sourceId = payload[(NotebookDragDataKey.Length + 1)..];
                     PreviewNotebookRow(
                         sourceId,
-                        nb.Id,
+                        data.Id,
                         e.GetPosition(notebookRow).Y > notebookRow.Bounds.Height / 2);
                     e.DragEffects = DragDropEffects.Move;
                     e.Handled = true;
@@ -388,11 +385,11 @@ public class SidebarModel : IViewModel, IDisposable
                         .OrderBy(pair => _notebookSection.Children.IndexOf(pair.Value))
                         .Select(pair => pair.Key)
                         .ToList();
-                    if (sourceId != nb.Id &&
+                    if (sourceId != data.Id &&
                         visibleOrder.SequenceEqual(_state.Notebooks.Select(notebook => notebook.Id), StringComparer.Ordinal))
                     {
                         visibleOrder.Remove(sourceId);
-                        var targetIndex = visibleOrder.IndexOf(nb.Id);
+                        var targetIndex = visibleOrder.IndexOf(data.Id);
                         if (targetIndex >= 0)
                         {
                             var insertAfter = e.GetPosition(notebookRow).Y > notebookRow.Bounds.Height / 2;
@@ -400,7 +397,7 @@ public class SidebarModel : IViewModel, IDisposable
                         }
                     }
 
-                    if (sourceId != nb.Id)
+                    if (sourceId != data.Id)
                         _state.SetNotebookOrder(visibleOrder);
                     e.Handled = true;
                 }
@@ -409,11 +406,11 @@ public class SidebarModel : IViewModel, IDisposable
                 btn,
                 () =>
                 {
-                    var data = new DataTransfer();
-                    data.Add(DataTransferItem.Create(
+                    var transfer = new DataTransfer();
+                    transfer.Add(DataTransferItem.Create(
                         DataFormat.Text,
-                        $"{NotebookDragDataKey}:{nb.Id}"));
-                    return data;
+                        $"{NotebookDragDataKey}:{data.Id}"));
+                    return transfer;
                 },
                 DragDropEffects.Move,
                 DragDropActivationMode.DragGesture,
@@ -437,39 +434,56 @@ public class SidebarModel : IViewModel, IDisposable
             var ctx = new RightClickContext();
             ctx.AddItem(_state.T("ctx_edit_notebook"), () =>
             {
-                if (!nb.FlushChanges())
+                if (!FlushNotebookIfLoaded(data.Id))
                     return;
 
-                _showSmallModal(NotebookConfigModalContent.Create(_state, nb.Metadata, updated =>
+                _showSmallModal(NotebookConfigModalContent.Create(_state, data, updated =>
                 {
-                    if (_state.UpdateNotebookMetadata(updated))
-                        nb.RefreshMetadata();
+                    if (_state.UpdateNotebookMetadata(updated) &&
+                        _notebooks.TryGetValue(data.Id, out var activeNotebook))
+                    {
+                        activeNotebook.RefreshMetadata();
+                    }
                 }));
             });
             ctx.AddItem(_state.T("ctx_duplicate_notebook"), () =>
             {
-                if (!nb.FlushChanges())
+                if (!FlushNotebookIfLoaded(data.Id))
                     return;
 
-                _state.DuplicateNotebook(nb.Metadata);
+                _state.DuplicateNotebook(data);
+            });
+            ctx.AddItem(_state.T("ctx_export_notebook"), async () =>
+            {
+                if (!FlushNotebookIfLoaded(data.Id))
+                    return;
+
+                var exported = await BackupService.ExportNotebookAsync(_state, data, TopLevel.GetTopLevel(btn));
+                if (exported)
+                {
+                    _showSmallModal(SmallModal.CreateInfo(
+                        _state.T("backup_export_title"),
+                        string.Format(_state.T("backup_export_success"), data.Name),
+                        _state.T("btn_ok")));
+                }
             });
             ctx.AddSeparator();
             ctx.AddItem(_state.T("ctx_delete_notebook"), () =>
             {
                 _showSmallModal(SmallModal.CreateConfirm(
                     _state.T("notebook_delete_confirm_title"),
-                    string.Format(_state.T("notebook_delete_confirm_msg"), nb.Metadata.Name),
+                    string.Format(_state.T("notebook_delete_confirm_msg"), data.Name),
                     _state.T("btn_delete"),
                     _state.T("btn_cancel"),
                     () =>
                     {
-                        if (nb.FlushChanges())
-                            _state.RemoveNotebook(nb.Metadata);
+                        if (FlushNotebookIfLoaded(data.Id))
+                            _state.RemoveNotebook(data);
                     }));
             }, isDestructive: true);
             ctx.Attach(btn);
 
-            _notebookButtons[nb.Id] = btn;
+            _notebookButtons[data.Id] = btn;
 
             if (!_isCompact)
             {
@@ -491,7 +505,7 @@ public class SidebarModel : IViewModel, IDisposable
                 notebookRow.Children.Add(optionsButton);
             }
 
-            _notebookRows[nb.Id] = notebookRow;
+            _notebookRows[data.Id] = notebookRow;
             _notebookSection.Children.Add(notebookRow);
         }
 
@@ -506,8 +520,13 @@ public class SidebarModel : IViewModel, IDisposable
         }
 
         UpdateActiveStates();
-        if (_activeId != _launchDash.Id && !_notebooks.ContainsKey(_activeId))
+        if (_activeId != _launchDash.Id &&
+            _activeId != _quickRunner.Id &&
+            _activeId != _todoDash.Id &&
+            !validIds.Contains(_activeId))
+        {
             SelectContent(_launchDash);
+        }
     }
 
     /// @brief Toggles between expanded and compact sidebar layouts.
@@ -540,12 +559,35 @@ public class SidebarModel : IViewModel, IDisposable
     /// @param content Workspace content to select.
     private void SelectContent(IWorkspaceContent content)
     {
+        var previousId = _activeId;
         if (!_onSelectContent(content))
             return;
+
+        if (previousId != content.Id && _notebooks.TryGetValue(previousId, out var previousNotebook))
+        {
+            previousNotebook.Dispose();
+            _notebooks.Remove(previousId);
+        }
 
         _activeId = content.Id;
         UpdateActiveStates();
     }
+
+    /// @brief Returns an existing notebook view model or creates one on demand.
+    private Notebook GetOrCreateNotebook(NotebookData data)
+    {
+        if (!_notebooks.TryGetValue(data.Id, out var nb))
+        {
+            nb = new Notebook(_state, data, _dragDropPreview, _showSmallModal);
+            _notebooks[data.Id] = nb;
+        }
+
+        return nb;
+    }
+
+    /// @brief Flushes pending edits only if the notebook view model is currently loaded.
+    private bool FlushNotebookIfLoaded(string notebookId) =>
+        !_notebooks.TryGetValue(notebookId, out var nb) || nb.FlushChanges();
 
     /// @brief Disposes all notebook drag registrations and clears their list.
     private void DisposeNotebookDragSources()
@@ -591,7 +633,12 @@ public class SidebarModel : IViewModel, IDisposable
         if (id == _launchDash.Id) SelectContent(_launchDash);
         else if (id == _quickRunner.Id) SelectContent(_quickRunner);
         else if (id == _todoDash.Id) SelectContent(_todoDash);
-        else if (_notebooks.TryGetValue(id, out var nb)) SelectContent(nb);
+        else
+        {
+            var metadata = _state.Notebooks.FirstOrDefault(n => n.Id == id);
+            if (metadata != null)
+                SelectContent(GetOrCreateNotebook(metadata));
+        }
     }
 
     /// @brief Synchronizes active styling with the currently selected workspace item.

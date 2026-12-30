@@ -13,6 +13,7 @@ public abstract class AudioControl : IDisposable
     private readonly FileStream _stream;
     private readonly ISoundDataProvider _provider;
     private readonly SoundPlayer _player;
+    private bool _disposed;
 
     public string Source { get; }
     public string Format { get; }
@@ -96,6 +97,10 @@ public abstract class AudioControl : IDisposable
 
     public virtual void Dispose()
     {
+        if (_disposed)
+            return;
+
+        _disposed = true;
         _player.Stop();
         _device.MasterMixer.RemoveComponent(_player);
         _device.Stop();

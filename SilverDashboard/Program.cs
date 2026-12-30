@@ -19,9 +19,18 @@ class Program
     /// @brief Creates the configured Avalonia application builder.
     /// @return Builder configured with platform detection, Wayland, fonts, and tracing.
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .UseWayland()
+    {
+        var builder = AppBuilder.Configure<App>()
+            .UsePlatformDetect();
+
+        if (OperatingSystem.IsLinux() &&
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            builder = builder.UseWayland();
+        }
+
+        return builder
             .WithInterFont()
             .LogToTrace();
+    }
 }
