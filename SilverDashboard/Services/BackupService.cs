@@ -25,12 +25,6 @@ public static class BackupService
 {
     public const string FileExtension = ".bacnote";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
-
     /// @brief Builds a sanitized backup filename in the "name-day.bacnote" format.
     /// @param name Display name of the notebook.
     /// @param date Optional date used for the day segment; defaults to local today.
@@ -116,7 +110,7 @@ public static class BackupService
             };
 
             await using var stream = await targetFile.OpenWriteAsync();
-            await JsonSerializer.SerializeAsync(stream, backup, JsonOptions);
+            await JsonSerializer.SerializeAsync(stream, backup, SilverDashboardJsonContext.Default.NotebookBackupData);
             await stream.FlushAsync();
             return true;
         }
@@ -184,12 +178,12 @@ public static class BackupService
                     return null;
                 }
 
-                sourceNotebook = notebookElement.Deserialize<NotebookData>(JsonOptions);
+                sourceNotebook = notebookElement.Deserialize(SilverDashboardJsonContext.Default.NotebookData);
             }
             else if (TryGetPropertyIgnoreCase(root, nameof(NotebookData.Name), out _) &&
                      TryGetPropertyIgnoreCase(root, nameof(NotebookData.Blocks), out _))
             {
-                sourceNotebook = root.Deserialize<NotebookData>(JsonOptions);
+                sourceNotebook = root.Deserialize(SilverDashboardJsonContext.Default.NotebookData);
             }
             else
             {
@@ -246,8 +240,8 @@ public static class BackupService
     /// @brief Deep-clones notebook blocks and assigns fresh block identifiers for safe import/export.
     private static List<NotebookBlock> CloneBlocks(List<NotebookBlock>? blocks)
     {
-        var serialized = JsonSerializer.Serialize(blocks ?? new List<NotebookBlock>(), JsonOptions);
-        var cloned = JsonSerializer.Deserialize<List<NotebookBlock>>(serialized, JsonOptions)
+        var serialized = JsonSerializer.Serialize(blocks ?? new List<NotebookBlock>(), SilverDashboardJsonContext.Default.ListNotebookBlock);
+        var cloned = JsonSerializer.Deserialize(serialized, SilverDashboardJsonContext.Default.ListNotebookBlock)
                      ?? new List<NotebookBlock>();
         foreach (var block in cloned)
             block.Id = Guid.NewGuid().ToString("N");

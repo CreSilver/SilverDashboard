@@ -21,12 +21,6 @@ public static class DataStore
     private const int NotebookCatalogVersion = 1;
     private static readonly object NotebookCatalogWriteLock = new();
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
-
     private static string QuickRunnerPath => Path.Combine(Setting.DashboardsDir, "quickrunner.json");
     private static string MusicPinsPath => Path.Combine(Setting.DashboardsDir, "music-pins.json");
     private static string TodosPath => Path.Combine(Setting.DashboardsDir, "todos.json");
@@ -54,7 +48,7 @@ public static class DataStore
                 return new List<QuickAppItem>();
 
             var json = File.ReadAllText(QuickRunnerPath);
-            return JsonSerializer.Deserialize<List<QuickAppItem>>(json, JsonOptions) ?? new List<QuickAppItem>();
+            return JsonSerializer.Deserialize(json, SilverDashboardJsonContext.Default.ListQuickAppItem) ?? new List<QuickAppItem>();
         }
         catch
         {
@@ -70,7 +64,7 @@ public static class DataStore
         try
         {
             Setting.EnsureDirectories();
-            var json = JsonSerializer.Serialize(items, JsonOptions);
+            var json = JsonSerializer.Serialize(items, SilverDashboardJsonContext.Default.ListQuickAppItem);
             File.WriteAllText(QuickRunnerPath, json);
         }
         catch
@@ -85,7 +79,7 @@ public static class DataStore
         {
             Setting.EnsureDirectories();
             if (!File.Exists(MusicPinsPath)) return new List<MusicPinItem>();
-            return JsonSerializer.Deserialize<List<MusicPinItem>>(File.ReadAllText(MusicPinsPath), JsonOptions) ?? new();
+            return JsonSerializer.Deserialize(File.ReadAllText(MusicPinsPath), SilverDashboardJsonContext.Default.ListMusicPinItem) ?? new();
         }
         catch
         {
@@ -99,7 +93,7 @@ public static class DataStore
         try
         {
             Setting.EnsureDirectories();
-            File.WriteAllText(MusicPinsPath, JsonSerializer.Serialize(items, JsonOptions));
+            File.WriteAllText(MusicPinsPath, JsonSerializer.Serialize(items, SilverDashboardJsonContext.Default.ListMusicPinItem));
         }
         catch
         {
@@ -118,7 +112,7 @@ public static class DataStore
                 return new List<TodoItem>();
 
             var json = File.ReadAllText(TodosPath);
-            return JsonSerializer.Deserialize<List<TodoItem>>(json, JsonOptions) ?? new List<TodoItem>();
+            return JsonSerializer.Deserialize(json, SilverDashboardJsonContext.Default.ListTodoItem) ?? new List<TodoItem>();
         }
         catch
         {
@@ -134,7 +128,7 @@ public static class DataStore
         try
         {
             Setting.EnsureDirectories();
-            var json = JsonSerializer.Serialize(items, JsonOptions);
+            var json = JsonSerializer.Serialize(items, SilverDashboardJsonContext.Default.ListTodoItem);
             File.WriteAllText(TodosPath, json);
         }
         catch
@@ -186,7 +180,7 @@ public static class DataStore
                 NotebookData? data;
                 using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    data = JsonSerializer.Deserialize<NotebookData>(stream, JsonOptions);
+                    data = JsonSerializer.Deserialize(stream, SilverDashboardJsonContext.Default.NotebookData);
                 }
 
                 if (data == null)
@@ -288,7 +282,7 @@ public static class DataStore
             NotebookData? notebook;
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                notebook = JsonSerializer.Deserialize<NotebookData>(stream, JsonOptions);
+                notebook = JsonSerializer.Deserialize(stream, SilverDashboardJsonContext.Default.NotebookData);
             }
 
             if (notebook == null)
@@ -336,7 +330,7 @@ public static class DataStore
             var path = Path.Combine(Setting.NotebooksDir, fileName);
             using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, notebook, JsonOptions);
+                JsonSerializer.Serialize(stream, notebook, SilverDashboardJsonContext.Default.NotebookData);
             }
 
             SetFileStamp(notebook, path);

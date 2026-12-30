@@ -296,8 +296,12 @@ public class AppState : IDisposable
         if (loaded == null)
             return false;
 
-        var serializedBlocks = System.Text.Json.JsonSerializer.Serialize(loaded.Blocks ?? new List<NotebookBlock>());
-        var clonedBlocks = System.Text.Json.JsonSerializer.Deserialize<List<NotebookBlock>>(serializedBlocks)
+        var serializedBlocks = System.Text.Json.JsonSerializer.Serialize(
+            loaded.Blocks ?? new List<NotebookBlock>(),
+            SilverDashboardJsonContext.Default.ListNotebookBlock);
+        var clonedBlocks = System.Text.Json.JsonSerializer.Deserialize(
+                               serializedBlocks,
+                               SilverDashboardJsonContext.Default.ListNotebookBlock)
                            ?? new List<NotebookBlock>();
         foreach (var block in clonedBlocks)
             block.Id = Guid.NewGuid().ToString("N");
